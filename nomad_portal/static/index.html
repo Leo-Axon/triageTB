@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nomad Portal</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Nomad</h1>
+    <span class="sub">Ops UC call triage</span>
+    <span id="mode-badge" class="badge"></span>
+    <span id="llm-badge" class="badge muted"></span>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <h2>Systems</h2>
+      <ul id="connectors" class="list"></ul>
+      <h3>Not connected yet</h3>
+      <ul id="planned" class="list small"></ul>
+      <p class="hint">A system that is not connected or not logged in is reported as <b>not checked</b>, never as "no problem".</p>
+      <h3>Recent cases</h3>
+      <ul id="cases" class="list small"></ul>
+    </aside>
+
+    <main>
+      <section id="new-case">
+        <h2>New investigation</h2>
+        <label>Ticket key <input id="case-key" value="DEMO-0001" maxlength="64"></label>
+        <label>Ticket text
+          <textarea id="case-text" rows="6"></textarea>
+        </label>
+        <div class="row">
+          <button id="start" class="primary">Start investigation</button>
+          <span id="start-msg" class="msg"></span>
+        </div>
+      </section>
+
+      <section id="run" hidden>
+        <div class="row between">
+          <h2 id="run-title"></h2>
+          <span id="run-status" class="badge"></span>
+        </div>
+        <h3>Progress</h3>
+        <ol id="timeline" class="timeline"></ol>
+        <h3>Evidence</h3>
+        <div id="evidence"></div>
+        <div id="report-box" hidden>
+          <h3>Report</h3>
+          <div id="report"></div>
+          <h3>Draft comment (nothing is posted anywhere)</h3>
+          <pre id="comment"></pre>
+          <div class="row">
+            <button id="approve" class="primary" hidden>Approve this report</button>
+            <button id="publish" hidden>Publish approved comment (demo sink)</button>
+            <span id="act-msg" class="msg"></span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="login-dialog">
+    <form method="dialog" id="login-form" autocomplete="off">
+      <h2 id="login-title"></h2>
+      <p id="login-hint" class="hint"></p>
+      <div id="login-fields"></div>
+      <p id="login-error" class="msg error" role="alert"></p>
+      <div class="row end">
+        <button type="button" id="login-skip">Skip this system</button>
+        <button type="button" id="login-cancel">Cancel</button>
+        <button type="submit" id="login-submit" class="primary">Sign in</button>
+      </div>
+      <p class="hint">Your credentials are sent to this server over your own session, kept in memory only,
+        and are never stored, logged, or shown to the AI model.</p>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

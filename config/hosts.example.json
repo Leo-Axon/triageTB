@@ -1,0 +1,6 @@
+{
+  "homer": {
+    "example-east": { "host": "homer-east.example.invalid" },
+    "example-west": { "host": "homer-west.example.invalid" }
+  }
+}
