@@ -9,3 +9,8 @@ data/
 *.pcapng
 .secrets/
 config/hosts.json
+
+# Real host inventory (internal hostnames) and local MCP registration
+config/inventory/
+.mcp.json
+cases/

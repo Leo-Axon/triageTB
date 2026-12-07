@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "nomad": {
+      "command": "<path-to-nomad-portal>/.venv/Scripts/python.exe",
+      "args": ["-m", "nomad_mcp"],
+      "env": {
+        "PYTHONPATH": "<path-to-nomad-portal>",
+        "NOMAD_CASES_DIR": "<path-to-nomad-portal>/cases"
+      }
+    }
+  }
+}
