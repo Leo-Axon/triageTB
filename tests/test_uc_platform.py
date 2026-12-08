@@ -66,7 +66,23 @@ def test_init_reports_missing_mcp():
 
 def test_prompt_and_command():
     assert "Do not fetch it from Jira" in build_prompt("REP-9", "body")
-    assert "Atlassian Jira tools" in build_prompt("REP-9")
+    assert "Axon Jira or Atlassian connector" in build_prompt("REP-9")
+    assert "mcp__claude_ai_Axon_Jira__get_jira_issue" in runner.DEFAULT_JIRA_TOOLS
+    assert not any(w in runner.DEFAULT_JIRA_TOOLS for w in ("add_jira_comment", "create_", "update_", "transition_",
+                                                             "delete_", "addOrEdit", "editJira"))
+
+
+def test_jira_note_only_when_no_jira_connector_is_signed_in():
+    run = Run(key="REP-4", runner="claude")
+    StreamParser(run).apply({"type": "system", "subtype": "init", "mcp_servers": [
+        {"name": "nomad", "status": "connected"}, {"name": "claude.ai Atlassian", "status": "needs-auth"},
+        {"name": "claude.ai Axon Jira", "status": "connected"}]})
+    assert run.notes == []
+    run = Run(key="REP-5", runner="claude")
+    StreamParser(run).apply({"type": "system", "subtype": "init", "mcp_servers": [
+        {"name": "nomad", "status": "connected"}, {"name": "claude.ai Axon Jira", "status": "needs-auth"}]})
+    assert "No Jira connector is signed in" in run.notes[0]
+    assert phase_of("mcp__claude_ai_Axon_Jira__get_jira_issue") == "ticket"
     cfg = runner.RunnerConfig(repo_root=server.ROOT, mcp_config=server.ROOT / ".mcp.json.example", work_dir=server.ROOT)
     if runner.claude_executable():
         cmd = runner.command(cfg)
@@ -173,3 +189,55 @@ def test_dialplan_url_is_one_origin(tmp_path, monkeypatch, bad):
     monkeypatch.setenv("UC_DIALPLAN_URL", bad)
     with pytest.raises(ValueError):
         server.dialplan_origin()
+
+
+def test_read_only_tool_check():
+    from uc_platform.modules.nomad.agent import is_read_only_tool
+    assert is_read_only_tool("mcp__claude_ai_Axon_Jira__get_jira_issue")
+    assert is_read_only_tool("mcp__claude_ai_Atlassian__searchJiraIssuesUsingJql")
+    for t in ("mcp__claude_ai_Axon_Jira__add_jira_comment", "mcp__claude_ai_Atlassian__editJiraIssue",
+              "mcp__claude_ai_Axon_Jira__get_jira_issue,Bash", "mcp__nomad__homer_search_call", "Bash",
+              "mcp__claude_ai_Slack__send_slack_message", "mcp__claude_ai_X__getAndDelete"):
+        assert not is_read_only_tool(t), t
+
+
+def test_access_issues_and_retry(client, tmp_path, monkeypatch):
+    c, app = client
+    denied_tool = "mcp__claude_ai_Axon_Jira__get_jira_issue"
+    events = [
+        {"type": "system", "subtype": "init", "mcp_servers": [{"name": "nomad", "status": "connected"},
+                                                             {"name": "claude.ai Axon Jira", "status": "connected"}]},
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "j", "name": denied_tool, "input": {"issue_key": "REP-8"}},
+            {"type": "tool_use", "id": "w", "name": "mcp__claude_ai_Axon_Jira__add_jira_comment", "input": {}},
+            {"type": "tool_use", "id": "h", "name": "mcp__nomad__homer_search_call", "input": {}}]}},
+        {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "j", "is_error": True, "content": "Permission to use tool denied"},
+            {"type": "tool_result", "tool_use_id": "w", "is_error": True, "content": "Permission to use tool denied"},
+            {"type": "tool_result", "tool_use_id": "h", "content": [{"type": "text", "text": json.dumps(
+                {"evidence_id": "E1", "status": "auth_expired", "summary": "Homer login expired."})}]}]}},
+        {"type": "result", "subtype": "success", "result": "stopped"},
+    ]
+    fake = tmp_path / "fake_claude2.py"
+    fake.write_text("import sys\nsys.stdin.read()\n" + "".join(f"print({json.dumps(json.dumps(e))})\n" for e in events),
+                    "utf-8")
+    seen = []
+    monkeypatch.setattr(runner, "command", lambda cfg: [sys.executable, str(fake), "--allowedTools", "mcp__nomad"])
+    real = runner.with_extra_tools
+    monkeypatch.setattr(runner, "with_extra_tools", lambda cmd, extra: seen.append(real(cmd, extra)) or real(cmd, extra))
+    monkeypatch.setattr(runner, "readiness", lambda cfg: {"ready": True, "checks": {}})
+    first = wait(c, c.post("/api/nomad/runs", json={"key": "REP-8"}, headers=H).json()["id"])
+    kinds = {(i["kind"], i.get("tool")): i for i in first["access_issues"]}
+    assert kinds[("tool_denied", denied_tool)]["read_only"] is True and kinds[("tool_denied", denied_tool)]["jira"]
+    assert kinds[("tool_denied", "mcp__claude_ai_Axon_Jira__add_jira_comment")]["read_only"] is False
+    assert ("system_login", "mcp__nomad__homer_search_call") in kinds
+
+    bad = c.post(f"/api/nomad/runs/{first['id']}/retry", headers=H,
+                 json={"allow_tools": ["mcp__claude_ai_Axon_Jira__add_jira_comment"]})
+    assert bad.status_code == 400
+    assert c.post(f"/api/nomad/runs/{first['id']}/retry", json={}).status_code == 403  # CSRF header required
+    r = c.post(f"/api/nomad/runs/{first['id']}/retry", headers=H, json={"allow_tools": [denied_tool]})
+    assert r.status_code == 200
+    second = wait(c, r.json()["id"])
+    assert second["retry_of"] == first["id"] and second["extra_tools"] == [denied_tool]
+    assert seen[-1][seen[-1].index("--allowedTools") + 1] == f"mcp__nomad,{denied_tool}"

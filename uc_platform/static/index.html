@@ -75,7 +75,10 @@
             <h2>Agent Execution</h2>
             <p class="muted" id="exec-sub"></p>
           </div>
-          <span id="exec-count" class="count"></span>
+          <div class="head-actions">
+            <button id="access-open" class="ghost warn hidden" type="button">Fix access</button>
+            <span id="exec-count" class="count"></span>
+          </div>
         </div>
         <div class="progress"><div id="progress-bar"></div></div>
         <p id="demo-banner" class="banner hidden">Demo mode: synthetic replay. No real system was queried.</p>
@@ -104,6 +107,23 @@
       </div>
     </main>
   </div>
+
+  <dialog id="access" aria-labelledby="access-title">
+    <form method="dialog" id="access-form">
+      <h2 id="access-title">Access needed</h2>
+      <p class="muted small" id="access-sub"></p>
+      <ul id="access-list" class="access-list"></ul>
+      <div id="access-ticket" class="hidden">
+        <label for="access-ticket-text">Or paste the ticket text (then Jira is not needed)</label>
+        <textarea id="access-ticket-text" rows="4" maxlength="20000"></textarea>
+      </div>
+      <p id="access-msg" class="msg" role="status"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="ghost">Close</button>
+        <button id="access-retry" value="retry" class="primary">Retry</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="settings">
     <form method="dialog" id="settings-form">

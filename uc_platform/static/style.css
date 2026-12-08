@@ -129,4 +129,16 @@ dialog fieldset input { width: auto; margin-right: 8px; }
 dialog > form > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .checks { list-style: none; padding: 0; margin: 0; font-size: 13px; } .checks li::before { margin-right: 8px; }
 .checks .yes::before { content: "●"; color: var(--ok); } .checks .no::before { content: "●"; color: var(--bad); }
+button.ghost.warn { color: var(--warn); border-color: rgba(242,184,75,.45); min-height: 30px; padding: 0 12px; font-size: 13px; }
+#access { width: min(560px, 94vw); }
+.access-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.access-list li { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.access-list .a-title { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.access-list .a-detail { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.access-list .a-action { margin-top: 8px; font-size: 13px; }
+.access-list label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.access-list input[type=checkbox] { width: auto; }
+.access-list a { color: var(--accent-2); }
+.access-list code { font-family: Consolas, ui-monospace, monospace; font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+#access-ticket label { display: block; font-size: 12px; color: var(--muted); margin-top: 14px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }

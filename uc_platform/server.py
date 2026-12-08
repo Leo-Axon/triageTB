@@ -52,6 +52,11 @@ class Investigate(BaseModel):
     ticket_text: str = Field(default="", max_length=20_000)
 
 
+class Retry(BaseModel):
+    allow_tools: list[str] = Field(default_factory=list, max_length=20)
+    ticket_text: str = Field(default="", max_length=20_000)
+
+
 class SettingsBody(BaseModel):
     runner: Literal["claude", "demo"] | None = None
     model: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9._\[\]-]*$")
@@ -154,19 +159,38 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         audit.log("settings", runner=state["runner"], model=cfg.model)
         return {"runner": state["runner"], "model": cfg.model}
 
-    @app.post("/api/nomad/runs")
-    async def investigate(body: Investigate) -> dict[str, Any]:
-        key = normalize_key(body.key)
+    def start_run(key: str, ticket_text: str, extra_tools: list[str] | None = None,
+                  retry_of: str | None = None) -> dict[str, Any]:
         with lock:
             if active():
                 raise HTTPException(409, "An investigation is already running. Wait for it or stop it.")
             if state["runner"] == "claude" and not runner.readiness(cfg)["ready"]:
                 raise HTTPException(503, module_status()["detail"])
-            run = Run(key=key, runner=state["runner"], ticket_pasted=bool(body.ticket_text.strip()))
+            run = Run(key=key, runner=state["runner"], ticket_pasted=bool(ticket_text.strip()),
+                      extra_tools=extra_tools or [], retry_of=retry_of)
             runs[run.id] = run
-        audit.log("nomad_run_start", run=run.id, key=key, runner=run.runner, ticket_pasted=run.ticket_pasted)
-        handles[run.id] = runner.start(run, cfg, body.ticket_text, done)
+        audit.log("nomad_run_start", run=run.id, key=key, runner=run.runner, ticket_pasted=run.ticket_pasted,
+                  retry_of=retry_of, extra_tools=run.extra_tools)
+        handles[run.id] = runner.start(run, cfg, ticket_text, done)
         return run.snapshot()
+
+    @app.post("/api/nomad/runs")
+    async def investigate(body: Investigate) -> dict[str, Any]:
+        return start_run(normalize_key(body.key), body.ticket_text)
+
+    @app.post("/api/nomad/runs/{rid}/retry")
+    async def retry(rid: str, body: Retry) -> dict[str, Any]:
+        """Run the same case again after an access problem. Only read-only tools that this run was denied can
+        be allowed, and only for the new run; the default allow list is not changed."""
+        old = get_run(rid)
+        if old.status == "running":
+            raise HTTPException(409, "This run is still going.")
+        allowable = {i["tool"] for i in old.access_issues() if i["kind"] == "tool_denied" and i["read_only"]}
+        bad = [t for t in body.allow_tools if t not in allowable]
+        if bad:
+            raise HTTPException(400, "Only read-only tools this run was denied can be allowed: " + ", ".join(bad[:3]))
+        extra = sorted(set(old.extra_tools) | set(body.allow_tools))
+        return start_run(old.key, body.ticket_text, extra, retry_of=old.id)
 
     @app.get("/api/nomad/runs")
     async def list_runs() -> list[dict[str, Any]]:

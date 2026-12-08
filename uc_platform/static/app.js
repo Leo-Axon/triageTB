@@ -158,7 +158,14 @@ function follow(id) {
   if (source) source.close();
   source = new EventSource(`/api/nomad/runs/${encodeURIComponent(id)}/events`);
   source.addEventListener("run", (e) => render(JSON.parse(e.data)));
-  source.addEventListener("end", () => { source.close(); source = null; loadRecent(); });
+  source.addEventListener("end", async () => {
+    source.close(); source = null; loadRecent();
+    try {
+      const run = await api(`/api/nomad/runs/${encodeURIComponent(id)}`);
+      render(run);
+      if (run.status !== "cancelled" && (run.access_issues || []).length) openAccess(run);
+    } catch { /* keep the last state */ }
+  });
   source.onerror = () => { /* the browser retries; render() keeps the last state */ };
 }
 
@@ -175,6 +182,7 @@ function render(run) {
   $("#demo-banner").classList.toggle("hidden", run.runner !== "demo");
   const nomadRunning = run.phases.some((p) => p.calls.some((c) => c.status === "running" && c.tool.startsWith("mcp__nomad__")));
   $("#login-hint").classList.toggle("hidden", !nomadRunning);
+  $("#access-open").classList.toggle("hidden", running || !(run.access_issues || []).length);
 
   const ol = $("#steps");
   ol.replaceChildren();
@@ -334,6 +342,82 @@ async function stop() {
   catch (e) { $("#form-msg").textContent = e.message; }
 }
 
+// --- access problems: denied tools, sign-ins, expired logins -----------------------------------
+
+const CONNECTOR_SETTINGS = "https://claude.ai/settings/connectors";
+
+function accessItem(issue, needsTicket) {
+  const li = el("li");
+  const title = el("div", "a-title");
+  title.appendChild(el("span", `pill ${issue.kind === "tool_denied" ? "denied" : "auth_expired"}`,
+    { tool_denied: "denied", jira_signin: "sign in", system_login: "login", mcp_offline: "offline" }[issue.kind] || issue.kind));
+  title.appendChild(el("span", "", issue.label));
+  li.appendChild(title);
+  li.appendChild(el("p", "a-detail", issue.detail));
+  const action = el("div", "a-action");
+  if (issue.kind === "tool_denied" && issue.read_only) {
+    const label = el("label");
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = true;
+    box.dataset.tool = issue.tool;
+    label.append(box, el("span", "", "Allow this read-only tool for the retry"));
+    action.appendChild(label);
+    action.appendChild(el("code", "", issue.tool));
+  } else if (issue.kind === "tool_denied") {
+    action.textContent = "This tool can change data, so it cannot be allowed from the dashboard.";
+  } else if (issue.kind === "jira_signin") {
+    const a = el("a", "", "Open the claude.ai connector settings");
+    a.href = CONNECTOR_SETTINGS;
+    a.target = "_blank";
+    a.rel = "noopener";
+    action.append(a, el("span", "", " and connect Jira, or run "), el("code", "", "claude"),
+      el("span", "", " in a terminal, type "), el("code", "", "/mcp"), el("span", "", " and sign Jira in. Then retry."));
+  } else if (issue.kind === "system_login") {
+    action.textContent = "Retry asks for this login again: a sign-in page opens in your browser. Sign in there (VPN on).";
+  } else if (issue.kind === "mcp_offline") {
+    action.textContent = "Check Settings → Readiness, then retry.";
+  }
+  li.appendChild(action);
+  if (issue.kind === "jira_signin" || (issue.kind === "tool_denied" && issue.jira)) needsTicket.value = true;
+  return li;
+}
+
+function openAccess(run) {
+  const issues = run.access_issues || [];
+  if (!issues.length) return;
+  const needsTicket = { value: false };
+  $("#access-sub").textContent = `${run.key}: ${issues.length === 1 ? "one source" : issues.length + " sources"} could not be reached. Fix it below and retry.`;
+  $("#access-list").replaceChildren(...issues.map((i) => accessItem(i, needsTicket)));
+  $("#access-ticket").classList.toggle("hidden", !needsTicket.value && !run.ticket_pasted);
+  $("#access-ticket-text").value = $("#ticket-text").value;
+  $("#access-msg").className = "msg";
+  $("#access-msg").textContent = run.ticket_pasted ? "This run used pasted ticket text; it is filled in again below." : "";
+  $("#access").dataset.run = run.id;
+  if (!$("#access").open) $("#access").showModal();
+}
+
+async function retryAccess(ev) {
+  if (ev.submitter?.value !== "retry") return;
+  ev.preventDefault();
+  const rid = $("#access").dataset.run;
+  const allow = [...document.querySelectorAll("#access-list input[type=checkbox]:checked")].map((b) => b.dataset.tool);
+  const ticket = $("#access-ticket").classList.contains("hidden") ? "" : $("#access-ticket-text").value;
+  try {
+    const run = await api(`/api/nomad/runs/${encodeURIComponent(rid)}/retry`, {
+      method: "POST", body: JSON.stringify({ allow_tools: allow, ticket_text: ticket }),
+    });
+    $("#access").close();
+    if (ticket) $("#ticket-text").value = ticket;
+    render(run);
+    follow(run.id);
+    loadRecent();
+  } catch (e) {
+    $("#access-msg").className = "msg bad";
+    $("#access-msg").textContent = e.message;
+  }
+}
+
 function openSettings() {
   const s = platform.settings;
   for (const r of document.querySelectorAll("input[name=runner]")) r.checked = r.value === s.runner;
@@ -358,6 +442,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#settings-form").addEventListener("submit", saveSettings);
   $("#investigate").addEventListener("submit", investigate);
   $("#stop").addEventListener("click", stop);
+  $("#access-form").addEventListener("submit", retryAccess);
+  $("#access-open").addEventListener("click", () => currentRun && openAccess(currentRun));
   await loadPlatform();
   const wanted = location.hash.slice(1);
   if (wanted !== "nomad" && platform.modules.some((m) => m.id === wanted)) selectModule(wanted);

@@ -11,10 +11,13 @@ from pathlib import Path
 
 from .agent import Run, StreamParser, build_prompt, now, replay_demo
 
-# Jira read tools of the claude.ai Atlassian connector. Write tools are not listed, so headless Claude Code denies them.
-DEFAULT_JIRA_TOOLS = ",".join(f"mcp__claude_ai_Atlassian__{t}" for t in (
+# Jira read tools of the claude.ai connectors (Atlassian, and Axon Jira, which is the one signed in for headless
+# runs). Write tools (comment, create, update, transition, delete) are not listed, so headless Claude Code denies them.
+DEFAULT_JIRA_TOOLS = ",".join([f"mcp__claude_ai_Atlassian__{t}" for t in (
     "getAccessibleAtlassianResources", "atlassianUserInfo", "getJiraIssue", "searchJiraIssuesUsingJql",
-    "getJiraIssueRemoteIssueLinks", "search", "fetch"))
+    "getJiraIssueRemoteIssueLinks", "search", "fetch")] + [f"mcp__claude_ai_Axon_Jira__{t}" for t in (
+    "get_jira_issue", "search_jira_issues", "get_jira_issue_fields", "get_jira_projects", "get_single_project",
+    "get_jira_link_types")])
 DENIED_TOOLS = "Bash,Write,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch"
 MAX_RUN_S = 30 * 60
 
@@ -63,6 +66,14 @@ def command(cfg: RunnerConfig) -> list[str]:
     return cmd
 
 
+def with_extra_tools(cmd: list[str], extra: list[str]) -> list[str]:
+    """Add the read-only tools the user allowed for one run to --allowedTools."""
+    if extra and "--allowedTools" in cmd:
+        i = cmd.index("--allowedTools") + 1
+        cmd = [*cmd[:i], cmd[i] + "," + ",".join(extra), *cmd[i + 1:]]
+    return cmd
+
+
 class Handle:
     def __init__(self) -> None:
         self.cancelled = threading.Event()
@@ -108,7 +119,7 @@ def start(run: Run, cfg: RunnerConfig, ticket_text: str, on_done) -> Handle:  # 
                 cfg.work_dir.mkdir(parents=True, exist_ok=True)
                 env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
                 handle.proc = subprocess.Popen(
-                    command(cfg), cwd=cfg.work_dir, env=env, text=True, encoding="utf-8", errors="replace",
+                    with_extra_tools(command(cfg), run.extra_tools), cwd=cfg.work_dir, env=env, text=True, encoding="utf-8", errors="replace",
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 p = handle.proc
