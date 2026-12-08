@@ -1,0 +1,212 @@
+{
+ "escape": [
+  "+15551234567",
+  " +1555-12 ",
+  "ABC",
+  "a\\-b",
+  "1\\q",
+  "x,y",
+  "",
+  "  ",
+  "+1(555)?",
+  "n.z.x",
+  "\u00e91",
+  "\\N1",
+  "a b",
+  "#*[]{}",
+  "x'y",
+  "+1;2"
+ ],
+ "prefixList": [
+  "+15551110001, +15551110002",
+  "15551234",
+  "+0123",
+  "+1",
+  "+1555,+1555",
+  "abc,ABC",
+  "+1555,",
+  "+1\\-555, +1-555",
+  "+1234567890123456",
+  "+123456789012345",
+  "zx-1, n"
+ ],
+ "uuidList": [
+  "0123456789ab4def8123456789abcdef",
+  "0123456789AB4DEF8123456789ABCDEF, 0123456789ab4def9123456789abcdef",
+  "0123456789ab3def8123456789abcdef",
+  "0123456789ab-4def-8123-456789abcdef",
+  "0123456789ab4def8123456789abcdef,0123456789AB4DEF8123456789ABCDEF"
+ ],
+ "project": [
+  "ProjX",
+  "a b",
+  "toolongprojectname1",
+  "ok.name_-1",
+  "",
+  " Trim.Me "
+ ],
+ "envTag": [
+  [
+   "prod2",
+   "east"
+  ],
+  [
+   "2",
+   "WEST"
+  ],
+  [
+   "prod3b",
+   "east"
+  ],
+  [
+   "prod0",
+   "east"
+  ],
+  [
+   "prod2",
+   "north"
+  ],
+  [
+   " Prod 5b ",
+   "west"
+  ],
+  [
+   "prodx",
+   "east"
+  ]
+ ],
+ "parseEnv": [
+  "env=prod2-east_then_west",
+  "ENV=PROD1-us-east_then_eu-west",
+  "env=prod3b-eu-central_then_us-west",
+  "env=prod2-east",
+  "env=prod2--x_then_y",
+  "foo",
+  " env=prod12ab-a.b_then_c-d "
+ ],
+ "setEnv": [
+  [
+   "",
+   "env=prod2-east_then_west"
+  ],
+  [
+   "a=b;env=prod1-west_then_east;c=d;ENV=x",
+   "env=prod2-east_then_west"
+  ],
+  [
+   "a=b",
+   "ENV=PROD2-east_then_west"
+  ],
+  [
+   "a=b",
+   "bad"
+  ],
+  [
+   ";;a=b;",
+   "env=prod1-east_then_west"
+  ]
+ ],
+ "outbound": [
+  [
+   "destA",
+   "destB"
+  ],
+  [
+   "",
+   "x"
+  ],
+  [
+   "a;b",
+   "c"
+  ],
+  [
+   "a\"",
+   "b"
+  ],
+  [
+   " p ",
+   " s "
+  ]
+ ],
+ "add": [
+  [
+   1,
+   "ProjX",
+   [
+    "+15551110001",
+    "+1-555"
+   ],
+   "env=prod2-east_then_west"
+  ],
+  [
+   1,
+   "bad name",
+   [
+    "+1"
+   ],
+   "t"
+  ],
+  [
+   1,
+   "p",
+   [
+    "+1"
+   ],
+   "t\"x"
+  ],
+  [
+   2,
+   "o",
+   [
+    "0123456789ab4def8123456789abcdef"
+   ],
+   "primaryDest=a;secondaryDest=b"
+  ]
+ ],
+ "config": "; comment\r\n# comment\r\nsbc dial-plan 1\r\n  name \"dp/inbound\"\r\n  prefix-case-sensitivity \"disable\"\r\n  dial-plan-rule 1\r\n    name \"projx\"\r\n    prefix \"+1555\\-0001\"\r\n    tag \"env=prod2-east_then_west;x=\\\"q\\\"\"\r\n    activate\r\n  exit\r\n  dial-plan-rule 2\r\n    name projy\r\n    prefix \"abc\"\r\n    tag \"env=prod1-west_then_east\"\r\n  exit\r\nexit\r\nSBC DIAL-PLAN 2\r\n  dial-plan-rule 1\r\n    name \"early\"\r\n    prefix \"+1999\"\r\n  exit\r\n  name \"dp/outbound\"\r\nexit\r\nsbc dial-plan 3\r\n  dial-plan-rule 7\r\n    name \"dup\"\r\n    prefix \"ABC\"\r\n    tag \"t\"\r\n  exit\r\nexit\r\nsbc routing ip-group-set 1\r\n  name \"set-east\"\r\n  tags \"env=prod2-east_then_west;other=1\"\r\n  policy \"x\"\r\nexit\r\nsbc routing ip-group-set 2\r\n  name \"set-multi\"\r\n  tag \"ENV=PROD3B-eu-central_then_us-west;env=bad\"\r\nexit\r\nip-group 1\r\n  name \"dest-a\"\r\n  tags \"matchEntity=destA;matchEntity=DESTA\"\r\nexit\r\nip-group 2\r\n  name \"dest-b\"\r\n  tags \"MatchEntity= destB \"\r\nexit\r\n",
+ "find": [
+  "+15551110001",
+  "+1555-0001",
+  "15550001",
+  "abc",
+  "+1999",
+  "bad,char"
+ ],
+ "disposition": [
+  [
+   "+1555-0001",
+   "dp/inbound",
+   "projx",
+   "env=prod2-east_then_west;x=\"q\""
+  ],
+  [
+   "+1555-0001",
+   "DP/INBOUND",
+   "PROJX",
+   "env=prod2-east_then_west;x=\"q\""
+  ],
+  [
+   "+1999",
+   "dp/outbound",
+   "early",
+   ""
+  ],
+  [
+   "abc",
+   "dp/inbound",
+   "projy",
+   "env=prod1-west_then_east"
+  ],
+  [
+   "+1777",
+   "dp/inbound",
+   "p",
+   "t"
+  ]
+ ],
+ "groupsWithEnv": [
+  "env=prod2-east_then_west",
+  "ENV=prod3b-eu-central_then_us-west",
+  "env=none"
+ ]
+}

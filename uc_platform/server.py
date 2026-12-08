@@ -128,7 +128,7 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         if await tcp_reachable(dialplan_url):
             return {"state": "online", "label": "Online", "detail": f"Listening at {dialplan_url}."}
         return {"state": "offline", "label": "Offline",
-                "detail": f"Nothing is listening at {dialplan_url}. Start it with dialplan_manager.ps1."}
+                "detail": f"Nothing is listening at {dialplan_url}. Start it with: python -m uc_platform.modules.dialplan --allow-frame-from http://localhost:{PORT}"}
 
     @app.get("/")
     async def index() -> FileResponse:
@@ -216,10 +216,24 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
     return app
 
 
+def start_dialplan() -> None:
+    """Run the Python Dialplan Manager beside the platform unless UC_DIALPLAN_AUTOSTART=0
+    or UC_DIALPLAN_URL points somewhere other than this machine's localhost."""
+    url = dialplan_origin()
+    m = re.fullmatch(r"http://localhost:(\d+)", url)
+    if os.environ.get("UC_DIALPLAN_AUTOSTART", "1") == "0" or not m:
+        return
+    from .modules.dialplan import embedded
+
+    _, message = embedded.start(int(m[1]), f"http://localhost:{PORT}")
+    print(f"  {message}")
+
+
 def main() -> None:
     import uvicorn
 
-    print(f"UC Intelligence Platform: http://127.0.0.1:{PORT}")
+    print(f"UC Intelligence Platform: http://localhost:{PORT}")
+    start_dialplan()
     uvicorn.run(create_app(), host="127.0.0.1", port=PORT, log_level="warning")
 
 

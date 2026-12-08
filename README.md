@@ -79,7 +79,7 @@ CCS DB passwords are typed per cluster instead of stored in Windows environment 
 One local dashboard for Ops UC tools and AI agents. Nomad ("Incident Investigation") is the first module.
 
 ```bash
-.venv/Scripts/python -m uc_platform          # http://127.0.0.1:8100
+.venv/Scripts/python -m uc_platform          # open http://localhost:8100 (use localhost, see Dialplan below)
 ```
 
 Type a Jira key (`REP-12345`, or just `12345`) and click **Investigate**. The server starts headless Claude Code
@@ -96,6 +96,27 @@ page, and the findings come from `validate_report`. It uses your own Claude Code
 
 Adding a module: register it in `uc_platform/modules/__init__.py`, add its API routes in `uc_platform/server.py`
 and its panel in `uc_platform/static/`.
+
+### Dialplan Manager (`uc_platform/modules/dialplan/`)
+
+Python port of the PowerShell Dialplan Manager (preview, apply, verify and roll back AudioCodes dial-plan rules,
+paired replication, audit). Same HTTP API, same browser page, same `dialplan_users.json` and `dialplan_audit.jsonl`
+formats, so files from the PowerShell tool keep working.
+
+- `python -m uc_platform` starts it on `localhost:8091` and shows it in the platform (set `UC_DIALPLAN_AUTOSTART=0`
+  to run it yourself). Open the platform as `http://localhost:8100`: the manager's session cookie is
+  SameSite=Strict, so the frame only works when both are on `localhost`.
+- Alone: `python -m uc_platform.modules.dialplan [--allow-frame-from http://localhost:8100]`. Options mirror the
+  PowerShell ones (`--port --use-https --validate-certificate --users-file --audit-file --listen-prefix
+  --public-origin --no-listen --no-browser`, plus `--tls-cert/--tls-key` for an `https://` listener).
+- Users: `python -m uc_platform.modules.dialplan.admin add-user --username <name> --role admin` (prompts for the
+  password). Default files are `data/dialplan/`; `UC_DIALPLAN_USERS` / `UC_DIALPLAN_AUDIT` point elsewhere, for
+  example at the existing PowerShell `dialplan_users.json`.
+- Devices: `config/dialplan_devices.json` (git-ignored, internal host names); format in
+  `config/dialplan_devices.example.json`. `UC_DIALPLAN_DEVICES` points elsewhere.
+- Tests never contact an SBC: `tests/test_dialplan.py` runs against `tests/dialplan_mock_sbc.py` (a port of
+  `mock_sbc.ps1`) and checks the pure logic against outputs recorded from the PowerShell `lib_dialplan.ps1`
+  (`tests/fixtures/dialplan_parity_*.json`).
 
 ## Layout
 

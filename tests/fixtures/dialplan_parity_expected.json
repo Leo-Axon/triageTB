@@ -1,0 +1,534 @@
+{
+    "escape":  [
+                   {
+                       "ok":  "+15551234567"
+                   },
+                   {
+                       "ok":  "+1555\\-12"
+                   },
+                   {
+                       "ok":  "abc"
+                   },
+                   {
+                       "ok":  "a\\-b"
+                   },
+                   {
+                       "error":  "Prefix \u00271\\q\u0027 contains an unsupported escape sequence."
+                   },
+                   {
+                       "error":  "Prefix \u0027x,y\u0027 contains an unsupported character."
+                   },
+                   {
+                       "error":  "Cannot bind argument to parameter \u0027Prefix\u0027 because it is an empty string."
+                   },
+                   {
+                       "error":  "Prefix cannot be empty."
+                   },
+                   {
+                       "ok":  "+1(555)?"
+                   },
+                   {
+                       "ok":  "\\n.\\z.\\x"
+                   },
+                   {
+                       "error":  "Prefix \u0027é1\u0027 contains an unsupported character."
+                   },
+                   {
+                       "ok":  "\\n1"
+                   },
+                   {
+                       "error":  "Prefix \u0027a b\u0027 contains an unsupported character."
+                   },
+                   {
+                       "ok":  "#*[]{}"
+                   },
+                   {
+                       "error":  "Prefix \u0027x\u0027y\u0027 contains an unsupported character."
+                   },
+                   {
+                       "error":  "Prefix \u0027+1;2\u0027 contains an unsupported character."
+                   }
+               ],
+    "unescape":  [
+                     {
+                         "ok":  "+15551234567"
+                     },
+                     {
+                         "ok":  " +1555-12 "
+                     },
+                     {
+                         "ok":  "abc"
+                     },
+                     {
+                         "ok":  "a-b"
+                     },
+                     {
+                         "ok":  "1\\q"
+                     },
+                     {
+                         "ok":  "x,y"
+                     },
+                     {
+                         "ok":  ""
+                     },
+                     {
+                         "ok":  "  "
+                     },
+                     {
+                         "ok":  "+1(555)?"
+                     },
+                     {
+                         "ok":  "n.z.x"
+                     },
+                     {
+                         "ok":  "é1"
+                     },
+                     {
+                         "ok":  "n1"
+                     },
+                     {
+                         "ok":  "a b"
+                     },
+                     {
+                         "ok":  "#*[]{}"
+                     },
+                     {
+                         "ok":  "x\u0027y"
+                     },
+                     {
+                         "ok":  "+1;2"
+                     }
+                 ],
+    "prefixList":  [
+                       {
+                           "ok":  [
+                                      "+15551110001",
+                                      "+15551110002"
+                                  ]
+                       },
+                       {
+                           "error":  "Number \u002715551234\u0027 must use +E.164 format: a plus sign followed by 2-15 digits, starting with 1-9."
+                       },
+                       {
+                           "error":  "Number \u0027+0123\u0027 must use +E.164 format: a plus sign followed by 2-15 digits, starting with 1-9."
+                       },
+                       {
+                           "error":  "Number \u0027+1\u0027 must use +E.164 format: a plus sign followed by 2-15 digits, starting with 1-9."
+                       },
+                       {
+                           "error":  "Prefix \u0027+1555\u0027 occurs more than once in the request."
+                       },
+                       {
+                           "error":  "Prefix \u0027ABC\u0027 occurs more than once in the request."
+                       },
+                       {
+                           "error":  "Cannot bind argument to parameter \u0027Prefix\u0027 because it is an empty string."
+                       },
+                       {
+                           "error":  "Prefix \u0027 +1-555\u0027 occurs more than once in the request."
+                       },
+                       {
+                           "error":  "Number \u0027+1234567890123456\u0027 must use +E.164 format: a plus sign followed by 2-15 digits, starting with 1-9."
+                       },
+                       {
+                           "ok":  [
+                                      "+123456789012345"
+                                  ]
+                       },
+                       {
+                           "ok":  [
+                                      "\\z\\x\\-1",
+                                      "\\n"
+                                  ]
+                       }
+                   ],
+    "uuidList":  [
+                     {
+                         "ok":  [
+                                    "0123456789ab4def8123456789abcdef"
+                                ]
+                     },
+                     {
+                         "ok":  [
+                                    "0123456789ab4def8123456789abcdef",
+                                    "0123456789ab4def9123456789abcdef"
+                                ]
+                     },
+                     {
+                         "error":  "Outbound prefix \u00270123456789ab3def8123456789abcdef\u0027 must be a UUIDv4 represented by exactly 32 hexadecimal characters without hyphens."
+                     },
+                     {
+                         "error":  "Outbound prefix \u00270123456789ab-4def-8123-456789abcdef\u0027 must be a UUIDv4 represented by exactly 32 hexadecimal characters without hyphens."
+                     },
+                     {
+                         "error":  "Outbound prefix \u00270123456789AB4DEF8123456789ABCDEF\u0027 occurs more than once in the request."
+                     }
+                 ],
+    "project":  [
+                    {
+                        "ok":  "projx"
+                    },
+                    {
+                        "error":  "Project name must be 1-15 characters using only letters, numbers, dot, underscore, or hyphen; spaces are not allowed."
+                    },
+                    {
+                        "error":  "Project name must be 1-15 characters using only letters, numbers, dot, underscore, or hyphen; spaces are not allowed."
+                    },
+                    {
+                        "ok":  "ok.name_-1"
+                    },
+                    {
+                        "error":  "Cannot bind argument to parameter \u0027Name\u0027 because it is an empty string."
+                    },
+                    {
+                        "ok":  "trim.me"
+                    }
+                ],
+    "envTag":  [
+                   {
+                       "ok":  "env=prod2-east_then_west"
+                   },
+                   {
+                       "ok":  "env=prod2-west_then_east"
+                   },
+                   {
+                       "ok":  "env=prod3b-east_then_west"
+                   },
+                   {
+                       "error":  "Cluster must be prod1, prod2, prod3b, prod5b, and so on."
+                   },
+                   {
+                       "error":  "Primary region must be east or west."
+                   },
+                   {
+                       "ok":  "env=prod5b-west_then_east"
+                   },
+                   {
+                       "error":  "Cluster must be prod1, prod2, prod3b, prod5b, and so on."
+                   }
+               ],
+    "parseEnv":  [
+                     {
+                         "ok":  {
+                                    "tag":  "env=prod2-east_then_west",
+                                    "cluster":  "prod2",
+                                    "clusterSuffix":  "2",
+                                    "primaryRegion":  "east",
+                                    "secondaryRegion":  "west"
+                                }
+                     },
+                     {
+                         "ok":  {
+                                    "tag":  "env=prod1-us-east_then_eu-west",
+                                    "cluster":  "prod1",
+                                    "clusterSuffix":  "1",
+                                    "primaryRegion":  "us-east",
+                                    "secondaryRegion":  "eu-west"
+                                }
+                     },
+                     {
+                         "ok":  {
+                                    "tag":  "env=prod3b-eu-central_then_us-west",
+                                    "cluster":  "prod3b",
+                                    "clusterSuffix":  "3b",
+                                    "primaryRegion":  "eu-central",
+                                    "secondaryRegion":  "us-west"
+                                }
+                     },
+                     {
+                         "ok":  null
+                     },
+                     {
+                         "ok":  null
+                     },
+                     {
+                         "ok":  null
+                     },
+                     {
+                         "ok":  {
+                                    "tag":  "env=prod12ab-a.b_then_c-d",
+                                    "cluster":  "prod12ab",
+                                    "clusterSuffix":  "12ab",
+                                    "primaryRegion":  "a.b",
+                                    "secondaryRegion":  "c-d"
+                                }
+                     }
+                 ],
+    "setEnv":  [
+                   {
+                       "ok":  "env=prod2-east_then_west"
+                   },
+                   {
+                       "ok":  "a=b;env=prod2-east_then_west;c=d"
+                   },
+                   {
+                       "ok":  "env=prod2-east_then_west;a=b"
+                   },
+                   {
+                       "error":  "Invalid env tag \u0027bad\u0027."
+                   },
+                   {
+                       "ok":  "env=prod1-east_then_west;a=b"
+                   }
+               ],
+    "outbound":  [
+                     {
+                         "ok":  "primaryDest=destA;secondaryDest=destB"
+                     },
+                     {
+                         "error":  "Cannot bind argument to parameter \u0027PrimaryDestination\u0027 because it is an empty string."
+                     },
+                     {
+                         "error":  "Primary destination matchEntity is invalid."
+                     },
+                     {
+                         "error":  "Primary destination contains a character that cannot be safely used in an AudioCodes CLI script."
+                     },
+                     {
+                         "ok":  "primaryDest=p;secondaryDest=s"
+                     }
+                 ],
+    "add":  [
+                {
+                    "ok":  "configure voip\r\nsbc dial-plan 1\r\ndial-plan-rule new\r\nname \"projx\"\r\nprefix \"+15551110001\"\r\ntag \"env=prod2-east_then_west\"\r\nactivate\r\nexit\r\ndial-plan-rule new\r\nname \"projx\"\r\nprefix \"+1\\-555\"\r\ntag \"env=prod2-east_then_west\"\r\nactivate\r\nexit\r\nactivate\r\nexit\r\ndo write\r\n"
+                },
+                {
+                    "error":  "Project name must be 1-15 characters using only letters, numbers, dot, underscore, or hyphen; spaces are not allowed."
+                },
+                {
+                    "error":  "Tag contains a character that cannot be safely used in an AudioCodes CLI script."
+                },
+                {
+                    "ok":  "configure voip\r\nsbc dial-plan 2\r\ndial-plan-rule new\r\nname \"o\"\r\nprefix \"0123456789ab4def8123456789abcdef\"\r\ntag \"primaryDest=a;secondaryDest=b\"\r\nactivate\r\nexit\r\nactivate\r\nexit\r\ndo write\r\n"
+                }
+            ],
+    "modify":  [
+                   {
+                       "ok":  "configure voip\r\nsbc dial-plan 1\r\ndial-plan-rule 1\r\nname \"newproj\"\r\ntag \"env=prod1-east_then_west\"\r\nactivate\r\nexit\r\nactivate\r\nexit\r\ndo write\r\n"
+                   },
+                   {
+                       "error":  "Project name must be 1-15 characters using only letters, numbers, dot, underscore, or hyphen; spaces are not allowed."
+                   }
+               ],
+    "remove":  [
+                   {
+                       "ok":  "configure voip\r\nsbc dial-plan 1\r\nno dial-plan-rule \"2\"\r\nactivate\r\nexit\r\ndo write\r\n"
+                   }
+               ],
+    "restore":  [
+                    {
+                        "error":  "Tag contains a character that cannot be safely used in an AudioCodes CLI script."
+                    }
+                ],
+    "config":  {
+                   "plans":  [
+                                 {
+                                     "index":  1,
+                                     "name":  "dp/inbound",
+                                     "case":  "disable"
+                                 },
+                                 {
+                                     "index":  2,
+                                     "name":  "dp/outbound",
+                                     "case":  ""
+                                 },
+                                 {
+                                     "index":  3,
+                                     "name":  "",
+                                     "case":  ""
+                                 }
+                             ],
+                   "rules":  [
+                                 {
+                                     "planIndex":  1,
+                                     "planName":  "dp/inbound",
+                                     "index":  1,
+                                     "name":  "projx",
+                                     "prefix":  "+1555\\-0001",
+                                     "tag":  "env=prod2-east_then_west;x=\"q\""
+                                 },
+                                 {
+                                     "planIndex":  1,
+                                     "planName":  "dp/inbound",
+                                     "index":  2,
+                                     "name":  "projy",
+                                     "prefix":  "abc",
+                                     "tag":  "env=prod1-west_then_east"
+                                 },
+                                 {
+                                     "planIndex":  2,
+                                     "planName":  "dp/outbound",
+                                     "index":  1,
+                                     "name":  "early",
+                                     "prefix":  "+1999",
+                                     "tag":  ""
+                                 },
+                                 {
+                                     "planIndex":  3,
+                                     "planName":  "",
+                                     "index":  7,
+                                     "name":  "dup",
+                                     "prefix":  "ABC",
+                                     "tag":  "t"
+                                 }
+                             ],
+                   "sets":  [
+                                {
+                                    "index":  1,
+                                    "name":  "set-east",
+                                    "tags":  "env=prod2-east_then_west;other=1",
+                                    "policy":  "x"
+                                },
+                                {
+                                    "index":  2,
+                                    "name":  "set-multi",
+                                    "tags":  "ENV=PROD3B-eu-central_then_us-west;env=bad",
+                                    "policy":  ""
+                                }
+                            ],
+                   "ipGroups":  [
+                                    {
+                                        "index":  1,
+                                        "name":  "dest-a",
+                                        "tags":  "matchEntity=destA;matchEntity=DESTA"
+                                    },
+                                    {
+                                        "index":  2,
+                                        "name":  "dest-b",
+                                        "tags":  "MatchEntity= destB "
+                                    }
+                                ]
+               },
+    "find":  [
+                 {
+                     "ok":  [
+
+                            ]
+                 },
+                 {
+                     "ok":  [
+                                {
+                                    "planIndex":  1,
+                                    "planName":  "dp/inbound",
+                                    "index":  1,
+                                    "name":  "projx",
+                                    "prefix":  "+1555\\-0001",
+                                    "tag":  "env=prod2-east_then_west;x=\"q\""
+                                }
+                            ]
+                 },
+                 {
+                     "ok":  [
+
+                            ]
+                 },
+                 {
+                     "ok":  [
+                                {
+                                    "planIndex":  1,
+                                    "planName":  "dp/inbound",
+                                    "index":  2,
+                                    "name":  "projy",
+                                    "prefix":  "abc",
+                                    "tag":  "env=prod1-west_then_east"
+                                },
+                                {
+                                    "planIndex":  3,
+                                    "planName":  "",
+                                    "index":  7,
+                                    "name":  "dup",
+                                    "prefix":  "ABC",
+                                    "tag":  "t"
+                                }
+                            ]
+                 },
+                 {
+                     "ok":  [
+                                {
+                                    "planIndex":  2,
+                                    "planName":  "dp/outbound",
+                                    "index":  1,
+                                    "name":  "early",
+                                    "prefix":  "+1999",
+                                    "tag":  ""
+                                }
+                            ]
+                 },
+                 {
+                     "error":  "Prefix \u0027bad,char\u0027 contains an unsupported character."
+                 }
+             ],
+    "disposition":  [
+                        {
+                            "ok":  {
+                                       "action":  "alreadySynchronized",
+                                       "existing":  [
+                                                        1
+                                                    ]
+                                   }
+                        },
+                        {
+                            "ok":  {
+                                       "action":  "duplicateDifferentValues",
+                                       "existing":  [
+                                                        1
+                                                    ]
+                                   }
+                        },
+                        {
+                            "error":  "Cannot bind argument to parameter \u0027Tag\u0027 because it is an empty string."
+                        },
+                        {
+                            "ok":  {
+                                       "action":  "duplicateDifferentValues",
+                                       "existing":  [
+                                                        2,
+                                                        7
+                                                    ]
+                                   }
+                        },
+                        {
+                            "ok":  {
+                                       "action":  "add",
+                                       "existing":  [
+
+                                                    ]
+                                   }
+                        }
+                    ],
+    "entities":  [
+                     {
+                         "value":  "destA",
+                         "ipGroupName":  "dest-a",
+                         "ipGroupIndex":  1
+                     },
+                     {
+                         "value":  "destB",
+                         "ipGroupName":  "dest-b",
+                         "ipGroupIndex":  2
+                     }
+                 ],
+    "routes":  [
+                   {
+                       "tag":  "env=prod2-east_then_west",
+                       "cluster":  "prod2",
+                       "ipGroupSetName":  "set-east"
+                   },
+                   {
+                       "tag":  "env=prod3b-eu-central_then_us-west",
+                       "cluster":  "prod3b",
+                       "ipGroupSetName":  "set-multi"
+                   }
+               ],
+    "groupsWithEnv":  [
+                          [
+                              "set-east"
+                          ],
+                          [
+                              "set-multi"
+                          ],
+                          [
+
+                          ]
+                      ]
+}

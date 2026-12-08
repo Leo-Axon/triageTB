@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AudioCodes Dialplan Manager</title>
+  <style>
+    :root{color-scheme:dark;--bg:#071014;--panel:#0d1a20;--line:#1b3942;--ink:#e7f7f8;--muted:#7d9da3;--cyan:#35e4d1;--blue:#61a8ff;--danger:#ff657a;--ok:#6ff7ab}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 80% -20%,#123c46 0,transparent 38%),var(--bg);color:var(--ink);font:14px/1.45 Inter,Segoe UI,sans-serif}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(53,228,209,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(53,228,209,.025) 1px,transparent 1px);background-size:36px 36px}
+    .shell{position:relative;width:min(1040px,calc(100% - 32px));margin:38px auto}.top{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:22px}
+    .eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.2em;text-transform:uppercase}.title{margin:5px 0 0;font-size:27px;font-weight:650;letter-spacing:-.03em}
+    .status{display:flex;align-items:center;gap:10px;color:var(--muted);padding-top:8px}.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 4px #7d9da316}.dot.on{background:var(--ok);box-shadow:0 0 14px var(--ok)}
+    .card{background:linear-gradient(145deg,rgba(16,33,39,.96),rgba(9,22,27,.96));border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px #0007}
+    .selector{display:flex;align-items:end;gap:12px;padding:16px 18px;margin-bottom:14px}.selector-field{flex:1}.selector .btn{height:43px}.selector-note{color:var(--muted);font-size:12px;margin-left:auto;align-self:center}
+    .device{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;overflow:hidden;margin-bottom:14px}.metric{padding:17px 19px;background:#0b171c}.metric small{display:block;color:var(--muted);font-size:10px;letter-spacing:.12em;text-transform:uppercase}.metric strong{display:block;margin-top:5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .workspace{padding:8px}.workspace.locked{opacity:.45;pointer-events:none}.tabs{display:flex;gap:6px;padding:4px}.tab{appearance:none;border:0;border-radius:10px;background:transparent;color:var(--muted);padding:10px 17px;cursor:pointer;font-weight:600}.tab.active{background:#183139;color:var(--cyan)}
+    .pane{display:none;padding:24px 20px 20px;border-top:1px solid var(--line)}.pane.active{display:block}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.wide{grid-column:1/-1}
+    label{display:block;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:7px}input,select{width:100%;height:43px;border:1px solid #244650;border-radius:9px;background:#081419;color:var(--ink);padding:0 12px;outline:none}input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #35e4d116}
+    .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}.btn{border:1px solid #2b555e;border-radius:9px;background:#10252b;color:var(--ink);padding:10px 16px;font-weight:650;cursor:pointer}.btn:hover{border-color:var(--cyan)}.btn.primary{background:var(--cyan);border-color:var(--cyan);color:#04201e}.btn.danger{color:#ff9eaa;border-color:#713544}.btn:disabled{opacity:.45;cursor:not-allowed}
+    .record{display:none;margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:10px;background:#071217}.record.show{display:block}.kv{display:grid;grid-template-columns:135px 1fr;gap:6px 12px}.kv span:nth-child(odd){color:var(--muted)}.mono{font-family:Cascadia Code,Consolas,monospace;overflow-wrap:anywhere}
+    .log-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}.log-table{width:100%;border-collapse:collapse;min-width:720px}.log-table th,.log-table td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}.log-table th{color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase;background:#09161b}.log-table tr:last-child td{border-bottom:0}.log-ok{color:var(--ok)}.log-fail{color:var(--danger)}
+    .foot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding:14px 17px}.foot-copy{color:var(--muted)}.result{min-height:24px;margin-top:12px;color:var(--muted)}.result.ok{color:var(--ok)}.result.err{color:var(--danger)}
+    dialog{width:min(620px,calc(100% - 28px));border:1px solid #2a5660;border-radius:15px;background:#0b181d;color:var(--ink);padding:0;box-shadow:0 35px 100px #000b}dialog::backdrop{background:#02080bd9;backdrop-filter:blur(5px)}.modal-head{padding:20px 22px;border-bottom:1px solid var(--line)}.modal-body{padding:20px 22px;max-height:58vh;overflow:auto}.modal-actions{display:flex;justify-content:flex-end;gap:9px;padding:15px 22px;border-top:1px solid var(--line)}pre{white-space:pre-wrap;word-break:break-word;color:#b9d9dc;margin:0;font:12px/1.55 Cascadia Code,Consolas,monospace}
+    @media(max-width:700px){.device{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.top{display:block}.status{margin-top:10px}}
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div><div class="eyebrow">SBC Configuration</div><h1 class="title">Dialplan Manager</h1></div>
+    <div class="status"><span id="status-dot" class="dot"></span><span id="status-text">Authentication required</span><span id="current-user"></span><button id="logout" class="btn" hidden>Log out</button></div>
+  </header>
+
+  <section class="selector card">
+    <div class="selector-field"><label for="device-select">Device</label><select id="device-select"></select></div>
+    <button id="device-connect" class="btn primary">Connect</button>
+    <button id="device-disconnect" class="btn" hidden>Disconnect</button>
+    <div id="sbc-note" class="selector-note">Sign in to each SBC with your own account.</div>
+  </section>
+
+  <section class="device card">
+    <div class="metric"><small>Device</small><strong id="device">—</strong></div>
+    <div class="metric"><small>Platform</small><strong id="platform">—</strong></div>
+    <div class="metric"><small>Firmware</small><strong id="firmware">—</strong></div>
+    <div class="metric"><small>Rules scanned</small><strong id="rule-count">—</strong></div>
+  </section>
+
+  <section id="workspace" class="workspace card locked">
+    <nav class="tabs">
+      <button class="tab active" data-pane="add">Add</button>
+      <button class="tab" data-pane="modify">Modify</button>
+      <button class="tab" data-pane="remove">Remove</button>
+      <button class="tab" data-pane="log">Log</button>
+    </nav>
+
+    <form id="add" class="pane active">
+      <div class="grid">
+        <div><label for="add-plan">Dial Plan</label><select id="add-plan" required></select></div>
+        <div><label for="add-project">Project name · max 15</label><input id="add-project" maxlength="15" pattern="[A-Za-z0-9._-]{1,15}" autocomplete="off" required></div>
+        <div class="add-inbound"><label for="add-region">Primary region</label><select id="add-region"></select></div>
+        <div class="add-inbound"><label for="add-cluster">Cluster</label><select id="add-cluster"></select></div>
+        <div class="add-outbound" hidden><label for="add-primary-destination">Primary destination</label><select id="add-primary-destination"></select></div>
+        <div class="add-outbound" hidden><label for="add-secondary-destination">Secondary destination</label><select id="add-secondary-destination"></select></div>
+        <div class="wide"><label id="add-prefix-label" for="add-prefixes">Prefixes · comma separated · numbers require +E.164</label><input id="add-prefixes" class="mono" placeholder="+18005550100, +18005550101" autocomplete="off" required></div>
+      </div>
+      <div class="actions"><button class="btn primary" type="submit">Review addition</button></div>
+    </form>
+
+    <form id="modify" class="pane">
+      <div class="grid">
+        <div class="wide"><label for="modify-prefix">Prefix to locate · leading + optional for numbers</label><div style="display:flex;gap:9px"><input id="modify-prefix" class="mono" autocomplete="off" required><button id="modify-find" class="btn" type="button">Find</button></div></div>
+      </div>
+      <div id="modify-record" class="record"></div>
+      <div id="modify-fields" class="grid" style="display:none;margin-top:18px">
+        <div><label for="modify-project">Project name · max 15</label><input id="modify-project" maxlength="15" required></div>
+        <div><label for="modify-region">New primary region</label><select id="modify-region"></select></div>
+        <div><label for="modify-cluster">New cluster</label><select id="modify-cluster" required></select></div>
+      </div>
+      <div class="actions"><button id="modify-review" class="btn primary" type="submit" disabled>Review change</button></div>
+    </form>
+
+    <form id="remove" class="pane">
+      <div class="grid">
+        <div class="wide"><label for="remove-prefix">Prefix to remove · leading + optional for numbers</label><div style="display:flex;gap:9px"><input id="remove-prefix" class="mono" autocomplete="off" required><button id="remove-find" class="btn" type="button">Find</button></div></div>
+      </div>
+      <div id="remove-record" class="record"></div>
+      <div class="actions"><button id="remove-review" class="btn danger" type="submit" disabled>Review removal</button></div>
+    </form>
+
+    <section id="log" class="pane">
+      <div class="actions" style="margin:0 0 14px"><button id="log-refresh" class="btn">Refresh log</button></div>
+      <div class="log-wrap">
+        <table class="log-table">
+          <thead><tr><th>Timestamp</th><th>User</th><th>Device</th><th>Operation</th><th>Change</th></tr></thead>
+          <tbody id="log-rows"><tr><td colspan="5">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section class="foot card">
+    <div><div class="eyebrow">Recovery</div><div id="rollback-copy" class="foot-copy">Checking rollback journal…</div></div>
+    <button id="rollback-button" class="btn" disabled>Review rollback</button>
+  </section>
+  <div id="result" class="result" role="status"></div>
+</main>
+
+<dialog id="login">
+  <form id="login-form">
+    <div class="modal-head"><div class="eyebrow">Local authentication</div><h2 style="margin:6px 0 0">Sign in to Dialplan Manager</h2></div>
+    <div class="modal-body">
+      <div class="grid">
+        <div><label for="login-username">Username</label><input id="login-username" autocomplete="username" required></div>
+        <div><label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password" required></div>
+      </div>
+      <div id="login-error" class="result err" role="alert"></div>
+      <p class="foot-copy">Local accounts are managed on the server with <code>python -m uc_platform.modules.dialplan.admin</code>.</p>
+    </div>
+    <div class="modal-actions"><button id="login-submit" class="btn primary">Sign in</button></div>
+  </form>
+</dialog>
+
+<dialog id="sbc-login">
+  <form id="sbc-login-form">
+    <div class="modal-head"><div class="eyebrow">SBC authentication</div><h2 id="sbc-login-title" style="margin:6px 0 0">Sign in to the SBC</h2></div>
+    <div class="modal-body">
+      <div class="grid">
+        <div><label for="sbc-username">SBC username</label><input id="sbc-username" autocomplete="off" maxlength="128" required></div>
+        <div><label for="sbc-password">SBC password</label><input id="sbc-password" type="password" autocomplete="off" required></div>
+      </div>
+      <div id="sbc-login-error" class="result err" role="alert"></div>
+      <p class="foot-copy">Use your own account on the SBC. Dialplan Manager keeps it in server memory for this session only and does not save it.</p>
+    </div>
+    <div class="modal-actions"><button type="button" id="sbc-login-cancel" class="btn">Cancel</button><button id="sbc-login-submit" class="btn primary">Connect</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirm">
+  <div class="modal-head"><div class="eyebrow">Explicit confirmation required</div><h2 id="confirm-title" style="margin:6px 0 0">Review operation</h2></div>
+  <div class="modal-body"><pre id="confirm-preview"></pre></div>
+  <div class="modal-actions"><button id="confirm-cancel" class="btn">Cancel</button><button id="confirm-apply" class="btn primary">Confirm and apply</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const state={user:null,snapshot:null,pending:null,rollback:null,connected:false,activeDevice:null,found:{modify:null,remove:null}};
+const result=$('result');
+function message(text,type=''){result.textContent=text;result.className='result '+type}
+function showLogin(error=''){
+  state.user=null;$('current-user').textContent='';$('logout').hidden=true;$('workspace').classList.add('locked');
+  $('login-error').textContent=error;$('login-password').value='';
+  $('sbc-username').value='';$('sbc-password').value='';if($('sbc-login').open)$('sbc-login').close();
+  if(!$('login').open)$('login').showModal();
+  setTimeout(()=>$('login-username').focus(),0);
+}
+function setLocalUser(user){
+  state.user=user;$('current-user').textContent=`${user.username} · ${user.role}`;$('logout').hidden=false;
+  if($('login').open)$('login').close();
+}
+async function api(url,options={}){
+  const response=await fetch(url,{headers:{'Content-Type':'application/json'},...options});
+  const data=await response.json().catch(()=>({error:'Invalid response from local manager.'}));
+  if(!response.ok){if(data.authenticationRequired)showLogin(data.error);const error=new Error(data.error||`Request failed (${response.status})`);Object.assign(error,data,{status:response.status});throw error}
+  return data;
+}
+function option(select,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;select.appendChild(o)}
+function availableClusters(snapshot){
+  return [...new Set((snapshot.inboundRoutes||[]).map(route=>route.clusterSuffix))]
+    .sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
+}
+function regionLabel(value){
+  return value.split('-').map(part=>part.toUpperCase()).join(' ');
+}
+function fillRouteSelect(clusterId,routeId,preferredTag=''){
+  const cluster=$(clusterId).value.toLowerCase();
+  const routes=[],seen=new Set();
+  for(const route of state.snapshot?.inboundRoutes||[]){
+    if(route.cluster.toLowerCase()!==cluster||seen.has(route.tag))continue;
+    seen.add(route.tag);routes.push(route);
+  }
+  const select=$(routeId);select.textContent='';
+  for(const route of routes)option(select,route.tag,`${regionLabel(route.primaryRegion)} (${route.primaryRegion} then ${route.secondaryRegion})`);
+  if(!routes.length)option(select,'','No routes discovered for this cluster');
+  if(preferredTag&&routes.some(route=>route.tag===preferredTag))select.value=preferredTag;
+}
+function selectDevicePrimaryRoute(){
+  const device=(state.snapshot?.device||'').toLowerCase();
+  const routes=state.snapshot?.inboundRoutes||[];
+  const matches=routes.filter(route=>{
+    const primary=route.primaryRegion.toLowerCase();
+    return device===primary||device.startsWith(`${primary}-`)||device.includes(`-${primary}-`);
+  });
+  if(!matches.length)return;
+  const selectedCluster=$('add-cluster').value.toLowerCase();
+  const preferred=matches.find(route=>route.cluster.toLowerCase()===selectedCluster)||matches[0];
+  $('add-cluster').value=preferred.cluster;
+  fillRouteSelect('add-cluster','add-region',preferred.tag);
+}
+function fillClusters(){
+  const clusters=availableClusters(state.snapshot);
+  for(const id of ['add-cluster','modify-cluster']){
+    const select=$(id),current=select.value;select.textContent='';
+    for(const n of clusters)option(select,`prod${n}`,`Prod ${n.toUpperCase()}`);
+    if(!clusters.length)option(select,'','No tagged IP Group Sets discovered');
+    if(current&&[...select.options].some(item=>item.value===current))select.value=current;
+  }
+  fillRouteSelect('add-cluster','add-region');
+  fillRouteSelect('modify-cluster','modify-region');
+}
+function fillOutboundDestinations(){
+  const destinations=state.snapshot?.outboundDestinations||[];
+  for(const id of ['add-primary-destination','add-secondary-destination']){
+    const select=$(id);select.textContent='';
+    for(const destination of destinations)option(select,destination.value,`${destination.value} · ${destination.ipGroupName||`IP Group ${destination.ipGroupIndex}`}`);
+    if(!destinations.length)option(select,'','No matchEntity IP Group tags discovered');
+  }
+  if(destinations.length>1)$('add-secondary-destination').selectedIndex=1;
+}
+function updateAddMode(){
+  const plan=state.snapshot?.dialPlans?.find(p=>String(p.index)===$('add-plan').value);
+  const outbound=plan?.name?.toLowerCase()==='dp/outbound';
+  document.querySelectorAll('.add-inbound').forEach(x=>x.hidden=outbound);
+  document.querySelectorAll('.add-outbound').forEach(x=>x.hidden=!outbound);
+  $('add-cluster').required=!outbound;
+  $('add-primary-destination').required=outbound;
+  $('add-secondary-destination').required=outbound;
+  $('add-prefix-label').textContent=outbound?'UUIDv4 prefixes · 32 hex characters · no hyphens':'Prefixes · comma separated · numbers require +E.164';
+  $('add-prefixes').placeholder=outbound?'48c3c57a5c254a6e9aeb68f0c42c1ab1':'+18005550100, +18005550101';
+}
+function recordHtml(r,groups=[]){
+  const rows=[['Project',r.projectName],['Dial Plan',r.dialPlanName],['Prefix',r.prefix],['Tag',r.tag],['IP Group Set',groups.join(', ')||'—']];
+  const box=document.createElement('div');box.className='kv';
+  for(const [k,v] of rows){const a=document.createElement('span');a.textContent=k;const b=document.createElement('span');b.textContent=v;b.className='mono';box.append(a,b)}
+  return box;
+}
+function setDisconnected(text='Select a device'){
+  state.connected=false;state.activeDevice=null;state.snapshot=null;state.found={modify:null,remove:null};
+  $('workspace').classList.add('locked');$('device-disconnect').hidden=true;$('device-connect').hidden=false;
+  $('status-dot').classList.remove('on');$('status-text').textContent=text;$('sbc-note').textContent='Sign in to each SBC with your own account.';
+  for(const id of ['device','platform','firmware','rule-count'])$(id).textContent='—';
+}
+function askSbcCredentials(error=''){
+  $('sbc-login-error').textContent=error;$('sbc-password').value='';
+  $('sbc-login-title').textContent=`Sign in to ${$('device-select').value}`;
+  if(!$('sbc-login').open)$('sbc-login').showModal();
+  setTimeout(()=>($('sbc-username').value?$('sbc-password'):$('sbc-username')).focus(),0);
+}
+async function connectDevice(credentials){
+  try{
+    $('device-connect').disabled=true;$('device-connect').textContent='Connecting…';
+    message('Connecting to selected SBC…');
+    const request={device:$('device-select').value,...(credentials||{})};
+    const data=await api('/api/connect',{method:'POST',body:JSON.stringify(request)});
+    state.connected=true;state.activeDevice=data.shortName;$('workspace').classList.remove('locked');$('device-disconnect').hidden=false;$('device-connect').hidden=true;
+    $('status-dot').classList.add('on');$('status-text').textContent=`Connected · ${data.shortName}`;$('sbc-note').textContent=`Signed in to the SBC as ${data.sbcUser}`;
+    await load();message(`Connected to ${data.shortName} as ${data.sbcUser}.`,'ok');
+  }catch(e){
+    if(e.credentialsRequired){setDisconnected('Select a device');message('');askSbcCredentials(credentials?e.message:'');return}
+    setDisconnected('Connection failed');message(e.message,'err');
+    if(e.authenticationRequired)showLogin(e.message);
+  }finally{
+    $('device-connect').disabled=false;$('device-connect').textContent='Connect';
+  }
+}
+$('sbc-login-form').onsubmit=e=>{
+  e.preventDefault();
+  const credentials={username:$('sbc-username').value.trim(),password:$('sbc-password').value};
+  $('sbc-password').value='';$('sbc-login').close();
+  connectDevice(credentials);
+};
+$('sbc-login-cancel').onclick=()=>{$('sbc-password').value='';$('sbc-login').close();message('')};
+$('sbc-login').addEventListener('close',()=>{$('sbc-password').value=''});
+async function load(){
+  try{
+    const s=await api('/api/snapshot');state.snapshot=s;
+    $('device').textContent=s.device;$('device').title=s.fqdn||'';$('platform').textContent=s.status.productType||'—';$('firmware').textContent=s.status.versionID||'—';$('rule-count').textContent=s.ruleCount;
+    $('add-plan').textContent='';for(const p of s.dialPlans)option($('add-plan'),p.index,p.name);
+    if(!s.dialPlans.length)option($('add-plan'),'','dp/inbound and dp/outbound not found');
+    const inbound=s.dialPlans.find(p=>p.name?.toLowerCase()==='dp/inbound');if(inbound)$('add-plan').value=String(inbound.index);
+    fillClusters();selectDevicePrimaryRoute();fillOutboundDestinations();updateAddMode();$('status-dot').classList.add('on');$('status-text').textContent=`${s.status.operationalState||'Connected'} · ${s.ipGroupSets.length} IP Group Sets`;
+    await loadRollback();
+  }catch(e){setDisconnected('Connection failed');message(e.message,'err')}
+}
+async function findRule(kind){
+  try{
+    message('Reading current SBC configuration…');
+    const prefix=$(`${kind}-prefix`).value.trim();if(!prefix)throw new Error('Enter a prefix.');
+    const data=await api('/api/rule?prefix='+encodeURIComponent(prefix));state.found[kind]=data;
+    const target=$(`${kind}-record`);target.textContent='';target.append(recordHtml(data.record,data.ipGroupSets));target.classList.add('show');
+    if(kind==='modify'){
+      $('modify-project').value=data.record.projectName;
+      const route=(state.snapshot?.inboundRoutes||[]).find(item=>item.tag.toLowerCase()===(data.envTag||'').toLowerCase());
+      if(route){$('modify-cluster').value=route.cluster;fillRouteSelect('modify-cluster','modify-region',route.tag)}
+      $('modify-fields').style.display='grid';$('modify-review').disabled=false;
+    }else $('remove-review').disabled=false;
+    message('Record found. Review its details before continuing.','ok');
+  }catch(e){state.found[kind]=null;$(`${kind}-record`).classList.remove('show');$(`${kind}-review`).disabled=true;message(e.message,'err')}
+}
+function pretty(value){return JSON.stringify(value,null,2)}
+function openConfirmation(title,preview,pending){
+  state.pending=pending;$('confirm-title').textContent=title;$('confirm-preview').textContent=pretty(preview);$('confirm-apply').textContent=pending.kind==='rollback'?'Confirm rollback':'Confirm and apply';$('confirm').showModal();
+}
+async function preflight(body){
+  message('Running fresh duplicate and configuration checks…');
+  const data=await api('/api/preflight',{method:'POST',body:JSON.stringify(body)});
+  openConfirmation(`Review ${body.operation}`,data.preview,{kind:'operation',token:data.token});
+  message('Preflight passed. Explicit confirmation is required.','ok');
+}
+$('add-plan').onchange=updateAddMode;
+$('add-cluster').onchange=()=>fillRouteSelect('add-cluster','add-region');
+$('modify-cluster').onchange=()=>fillRouteSelect('modify-cluster','modify-region');
+$('add').addEventListener('submit',e=>{e.preventDefault();preflight({operation:'add',planIndex:Number($('add-plan').value),projectName:$('add-project').value,envTag:$('add-region').value,cluster:$('add-cluster').value,primaryDestination:$('add-primary-destination').value,secondaryDestination:$('add-secondary-destination').value,prefixes:$('add-prefixes').value}).catch(x=>message(x.message,'err'))});
+$('modify-find').onclick=()=>findRule('modify');$('remove-find').onclick=()=>findRule('remove');
+$('modify-prefix').addEventListener('input',()=>{$('modify-review').disabled=true;$('modify-record').classList.remove('show');state.found.modify=null});
+$('remove-prefix').addEventListener('input',()=>{$('remove-review').disabled=true;$('remove-record').classList.remove('show');state.found.remove=null});
+$('modify').addEventListener('submit',e=>{e.preventDefault();if(!state.found.modify)return;preflight({operation:'modify',prefix:$('modify-prefix').value,projectName:$('modify-project').value,envTag:$('modify-region').value,cluster:$('modify-cluster').value}).catch(x=>message(x.message,'err'))});
+$('remove').addEventListener('submit',e=>{e.preventDefault();if(!state.found.remove)return;preflight({operation:'remove',prefix:$('remove-prefix').value}).catch(x=>message(x.message,'err'))});
+document.querySelectorAll('.tab').forEach(button=>button.onclick=()=>{document.querySelectorAll('.tab,.pane').forEach(x=>x.classList.remove('active'));button.classList.add('active');$(button.dataset.pane).classList.add('active');if(button.dataset.pane==='log')loadLog();message('')});
+$('confirm-cancel').onclick=()=>{$('confirm').close();state.pending=null};
+$('confirm-apply').onclick=async()=>{
+  const pending=state.pending;if(!pending)return;$('confirm-apply').disabled=true;
+  try{
+    const data=pending.kind==='rollback'
+      ?await api('/api/rollback',{method:'POST',body:JSON.stringify({id:pending.id,confirm:true})})
+      :await api('/api/apply',{method:'POST',body:JSON.stringify({token:pending.token,confirm:true})});
+    $('confirm').close();
+    if(data.summary){
+      const summary=data.operation==='add'
+        ?`${data.summary.added} added, ${data.summary.skipped} skipped, ${data.summary.failed} failed across ${data.summary.devices} SBCs.`
+        :`${data.summary.removed} removed, ${data.summary.alreadyAbsent} already absent, ${data.summary.failed} failed across ${data.summary.devices} SBCs.`;
+      message(`${data.operation||data.rolledBackOperation} completed: ${summary} Review the Log tab for details.`,data.summary.failed?'err':'ok');
+    }else message(`${data.operation||data.rolledBackOperation} completed and verified on the SBC.`,'ok');
+    state.pending=null;state.found={modify:null,remove:null};await load();
+  }catch(e){message(e.message,'err')}finally{$('confirm-apply').disabled=false}
+};
+async function loadRollback(){
+  const data=await api('/api/rollback/latest');state.rollback=data;
+  $('rollback-button').disabled=!data.available;
+  $('rollback-copy').textContent=data.available?`${data.operation} from ${new Date(data.timestamp).toLocaleString()}`:'No eligible operation';
+}
+async function loadLog(){
+  const body=$('log-rows');body.textContent='';
+  try{
+    const data=await api('/api/log');
+    if(!data.entries.length){const row=body.insertRow();const cell=row.insertCell();cell.colSpan=5;cell.textContent='No recorded changes.';return}
+    const entries=[...data.entries].sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
+    for(const entry of entries){
+      const row=body.insertRow();
+      const values=[new Date(entry.timestamp).toLocaleString(),entry.user,entry.device,entry.operation,entry.change];
+      values.forEach((value,index)=>{const cell=row.insertCell();cell.textContent=value;if(index===3)cell.className=entry.succeeded?'log-ok':'log-fail'});
+    }
+  }catch(e){const row=body.insertRow();const cell=row.insertCell();cell.colSpan=5;cell.textContent=e.message}
+}
+$('log-refresh').onclick=loadLog;
+$('rollback-button').onclick=()=>{const r=state.rollback;if(r?.available)openConfirmation('Review rollback',r,{kind:'rollback',id:r.id})};
+$('device-connect').onclick=()=>connectDevice();
+$('device-disconnect').onclick=async()=>{try{message('Saving the current SBC configuration…');await api('/api/disconnect',{method:'POST',body:JSON.stringify({save:true})});setDisconnected();message('Configuration saved; disconnected from the SBC.','ok')}catch(e){message(`Could not save and disconnect: ${e.message}`,'err')}};
+$('device-select').onchange=async()=>{
+  if(!state.connected)return;
+  const previous=state.activeDevice;
+  try{
+    message(`Saving ${previous} before switching devices…`);
+    await api('/api/disconnect',{method:'POST',body:JSON.stringify({save:true})});
+    setDisconnected('Current device saved and disconnected · connect to continue');
+    message(`${previous} was saved and disconnected. Connect to the selected SBC.`,'ok');
+  }catch(e){
+    if(previous)$('device-select').value=previous;
+    message(`Device switch cancelled because the current SBC could not be saved: ${e.message}`,'err');
+  }
+};
+$('login').addEventListener('cancel',e=>e.preventDefault());
+$('login-form').onsubmit=async e=>{
+  e.preventDefault();const submit=$('login-submit');submit.disabled=true;submit.textContent='Signing in…';$('login-error').textContent='';
+  try{
+    const data=await api('/api/login',{method:'POST',body:JSON.stringify({username:$('login-username').value,password:$('login-password').value})});
+    setLocalUser(data.user);await loadApplication();message(`Signed in as ${data.user.username}.`,'ok');
+  }catch(error){$('login-password').value='';$('login-error').textContent=error.message;$('login-password').focus()}
+  finally{submit.disabled=false;submit.textContent='Sign in'}
+};
+$('logout').onclick=async()=>{
+  try{await api('/api/logout',{method:'POST',body:'{}'})}catch{}
+  setDisconnected('Authentication required');showLogin();
+};
+async function loadApplication(){
+  try{
+    const catalog=await api('/api/devices');$('device-select').textContent='';
+    for(const device of catalog.devices)option($('device-select'),device.shortName,device.shortName);
+    const connection=await api('/api/connection');
+    if(connection.connected){$('device-select').value=connection.shortName;state.connected=true;state.activeDevice=connection.shortName;$('sbc-note').textContent=`Signed in to the SBC as ${connection.sbcUser}`;$('workspace').classList.remove('locked');$('device-disconnect').hidden=false;$('device-connect').hidden=true;await load()}
+    else setDisconnected();
+  }catch(e){message(e.message,'err')}
+}
+async function init(){
+  try{
+    const session=await api('/api/session');
+    if(!session.authenticated){showLogin();return}
+    setLocalUser(session.user);await loadApplication();
+  }catch(e){showLogin(e.message)}
+}
+init();
+</script>
+</body>
+</html>

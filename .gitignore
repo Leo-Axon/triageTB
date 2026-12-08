@@ -15,3 +15,6 @@ config/inventory/
 .mcp.json
 cases/
 .claude/launch.json
+
+# Dialplan Manager: real SBC catalog (internal hostnames)
+config/dialplan_devices.json

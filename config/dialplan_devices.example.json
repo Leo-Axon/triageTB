@@ -1,0 +1,10 @@
+{
+  "devices": {
+    "lab-sbc": "192.0.2.10",
+    "sbc-east": "sbc-east-mgmt.example.internal",
+    "sbc-west": "sbc-west-mgmt.example.internal"
+  },
+  "pairs": [
+    ["sbc-east", "sbc-west"]
+  ]
+}

@@ -1,0 +1,33 @@
+{
+    "version":  1,
+    "users":  [
+                  {
+                      "key":  "tester",
+                      "username":  "tester",
+                      "role":  "operator",
+                      "enabled":  true,
+                      "password":  {
+                                       "algorithm":  "PBKDF2-SHA256",
+                                       "iterations":  310000,
+                                       "salt":  "pyo0+j6ug6wvq/fTmQxC6A==",
+                                       "hash":  "AzjHXLobtnJhgRtc5XMcM9Fsy3k+SVILq7WcCUhADtc="
+                                   },
+                      "createdAt":  "2026-11-23T18:21:58.7589999Z",
+                      "updatedAt":  "2026-11-23T18:21:58.7609998Z"
+                  },
+                  {
+                      "key":  "tester2",
+                      "username":  "tester2",
+                      "role":  "operator",
+                      "enabled":  true,
+                      "password":  {
+                                       "algorithm":  "PBKDF2-SHA256",
+                                       "iterations":  310000,
+                                       "salt":  "YOdjMMOcucd0WrGCWIGSDg==",
+                                       "hash":  "ONtfoFf88b9F43+nHohzdjFNJ4rkSnCAw5kcc969uKo="
+                                   },
+                      "createdAt":  "2026-11-23T18:21:59.5008289Z",
+                      "updatedAt":  "2026-11-23T18:21:59.5008289Z"
+                  }
+              ]
+}
