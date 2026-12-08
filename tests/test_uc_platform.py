@@ -139,3 +139,37 @@ def test_claude_runner_subprocess(client, tmp_path, monkeypatch):
     done = wait(c, r["id"])
     assert done["status"] == "done", done
     assert done["evidence"][0]["id"] == "E1" and done["answer"].startswith("## Summary")
+
+
+def dialplan_client(tmp_path, monkeypatch, url):
+    monkeypatch.setenv("UC_DIALPLAN_URL", url)
+    cfg = runner.RunnerConfig(repo_root=tmp_path, mcp_config=tmp_path / "missing.json", work_dir=tmp_path / "w")
+    return TestClient(server.create_app(data_dir=tmp_path, cfg=cfg))
+
+
+def test_dialplan_tool_status_and_frame_policy(tmp_path, monkeypatch):
+    import socket
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+    c = dialplan_client(tmp_path, monkeypatch, url)
+
+    r = c.get("/api/platform")
+    mods = {m["id"]: m for m in r.json()["modules"]}
+    assert r.json()["modules"][0]["id"] == "nomad"
+    assert mods["dialplan"]["kind"] == "tool" and mods["dialplan"]["url"] == url
+    assert mods["dialplan"]["status"]["state"] == "online"
+    csp = r.headers["content-security-policy"]
+    assert f"frame-src {url};" in csp and "frame-ancestors 'none'" in csp  # may frame only Dialplan; cannot be framed
+
+    listener.close()
+    assert c.get("/api/platform").json()["modules"][1]["status"]["state"] == "offline"
+
+
+@pytest.mark.parametrize("bad", ["http://localhost:8091/app", "http://localhost:8091; script-src *", "ftp://x", ""])
+def test_dialplan_url_is_one_origin(tmp_path, monkeypatch, bad):
+    monkeypatch.setenv("UC_DIALPLAN_URL", bad)
+    with pytest.raises(ValueError):
+        server.dialplan_origin()

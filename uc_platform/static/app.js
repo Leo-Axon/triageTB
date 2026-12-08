@@ -7,6 +7,7 @@ const ICONS = {
   search: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm9 16-4.3-4.3",
   gear: "M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm7.4 3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-4l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  sliders: "M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4",
 };
 const STATE_LABEL = { completed: "Completed", running: "Running", pending: "Pending", not_run: "Not run" };
 
@@ -44,21 +45,74 @@ async function api(path, opts = {}) {
 let platform = null;
 let source = null;
 let currentRun = null;
+let currentModule = "nomad";
 
-async function loadPlatform() {
-  platform = await api("/api/platform");
+function renderNav() {
   const ul = $("#modules");
   ul.replaceChildren();
   for (const m of platform.modules) {
-    const b = el("button", m.id === "nomad" ? "active" : "");
+    const b = el("button", m.id === currentModule ? "active" : "");
     b.appendChild(icon(m.icon));
     const t = el("span", "", m.name);
-    t.appendChild(el("span", "sub", `${m.agent} agent`));
+    t.appendChild(el("span", "sub", m.kind === "tool" ? "Tool" : `${m.agent} agent`));
     b.appendChild(t);
+    b.addEventListener("click", () => selectModule(m.id));
     const li = el("li");
     li.appendChild(b);
     ul.appendChild(li);
   }
+}
+
+function selectModule(id) {
+  currentModule = id;
+  history.replaceState(null, "", id === "nomad" ? location.pathname : `#${id}`);
+  $("#panel-nomad").classList.toggle("hidden", id !== "nomad");
+  $("#panel-dialplan").classList.toggle("hidden", id !== "dialplan");
+  $("#recent-box").classList.toggle("hidden", id !== "nomad");
+  $("#main").classList.toggle("wide", id === "dialplan");
+  renderNav();
+  if (id === "dialplan") loadPlatform();  // re-checks whether Dialplan Manager is up
+}
+
+// The frame only works when this page and Dialplan Manager share a host name: its session cookie is SameSite=Strict
+// and it only answers to the name it was started with (localhost).
+function renderDialplan(m) {
+  const st = m.status;
+  const badge = $("#dialplan-badge");
+  badge.className = `badge ${st.state}`;
+  badge.textContent = st.label;
+  badge.title = st.detail;
+  $("#dialplan-sub").textContent = m.description;
+  $("#dialplan-open").href = m.url;
+
+  const msg = $("#dialplan-msg");
+  msg.replaceChildren();
+  const here = new URL(location.href);
+  const wanted = new URL(m.url).hostname;
+  let blocked = false;
+  if (st.state !== "online") {
+    blocked = true;
+    msg.textContent = `${st.detail} Then click Dialplan Manager again.`;
+  } else if (wanted !== here.hostname) {
+    blocked = true;
+    here.hostname = wanted;
+    here.hash = "#dialplan";
+    msg.append("Sign-in inside this page only works when the dashboard is opened as ");
+    const a = el("a", "", here.toString());
+    a.href = here.toString();
+    msg.append(a, '. Or use "Open in new tab".');
+  }
+  msg.classList.toggle("hidden", !blocked);
+
+  const frame = $("#dialplan-frame");
+  const show = !blocked && currentModule === "dialplan";
+  frame.classList.toggle("hidden", !show);
+  if (show && frame.getAttribute("src") !== m.url) frame.src = m.url;
+}
+
+async function loadPlatform() {
+  platform = await api("/api/platform");
+  renderNav();
   const nomad = platform.modules.find((m) => m.id === "nomad");
   const st = nomad.status;
   const badge = $("#status-badge");
@@ -66,6 +120,8 @@ async function loadPlatform() {
   badge.textContent = st.label;
   badge.title = st.detail;
   $("#module-sub").textContent = `${nomad.agent} agent · ${nomad.description}`;
+  const dialplan = platform.modules.find((m) => m.id === "dialplan");
+  if (dialplan) renderDialplan(dialplan);
 }
 
 async function loadRecent() {
@@ -303,6 +359,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#investigate").addEventListener("submit", investigate);
   $("#stop").addEventListener("click", stop);
   await loadPlatform();
+  const wanted = location.hash.slice(1);
+  if (wanted !== "nomad" && platform.modules.some((m) => m.id === wanted)) selectModule(wanted);
   await loadRecent();
   const runs = await api("/api/nomad/runs");
   const live = runs.find((r) => r.status === "running");

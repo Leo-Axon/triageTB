@@ -36,6 +36,14 @@ h3 { font-size: 11px; margin: 18px 0 8px; color: var(--muted); text-transform: u
 main { padding: 24px; max-width: 1040px; width: 100%; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
 .card + .card { margin-top: 18px; }
+main.wide { max-width: none; }
+.head-actions { display: flex; align-items: center; gap: 12px; }
+a.ghost { display: inline-flex; align-items: center; text-decoration: none; font-size: 13px; min-height: 32px; padding: 0 12px;
+  color: var(--text); white-space: nowrap; }
+a.ghost:hover { border-color: var(--accent); }
+.tool-frame { display: block; width: 100%; height: calc(100vh - 230px); min-height: 560px; border: 1px solid var(--line);
+  border-radius: 10px; background: #fff; }
+#dialplan-msg a { color: var(--accent-2); }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
 
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px;

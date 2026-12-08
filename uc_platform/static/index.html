@@ -20,11 +20,32 @@
     <nav class="sidenav" aria-label="Modules">
       <div class="nav-label">Modules</div>
       <ul id="modules" class="nav-list"></ul>
-      <div class="nav-label">Recent investigations</div>
-      <ul id="recent" class="nav-list recent"></ul>
+      <div id="recent-box">
+        <div class="nav-label">Recent investigations</div>
+        <ul id="recent" class="nav-list recent"></ul>
+      </div>
     </nav>
 
-    <main id="nomad">
+    <main id="main">
+      <section id="panel-dialplan" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h1>Dialplan Manager</h1>
+              <p class="muted" id="dialplan-sub"></p>
+            </div>
+            <div class="head-actions">
+              <span id="dialplan-badge" class="badge">…</span>
+              <a id="dialplan-open" class="ghost" target="_blank" rel="noopener">Open in new tab</a>
+            </div>
+          </div>
+          <p id="dialplan-msg" class="hint hidden"></p>
+          <iframe id="dialplan-frame" class="tool-frame hidden" title="Dialplan Manager"
+                  sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+        </div>
+      </section>
+
+      <div id="panel-nomad">
       <section class="card">
         <div class="card-head">
           <div>
@@ -80,6 +101,7 @@
         <p id="run-error" class="msg bad hidden"></p>
         <p class="muted small">Read only. Nothing is posted to Jira, Slack or Drive from here.</p>
       </section>
+      </div>
     </main>
   </div>
 

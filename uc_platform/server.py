@@ -4,9 +4,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
@@ -22,6 +24,27 @@ from .modules.nomad.agent import CASE_KEY, Run
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / "static"
 PORT = int(os.environ.get("UC_PORT", "8100"))
+DIALPLAN_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?$")
+
+
+def dialplan_origin() -> str:
+    """Where Dialplan Manager listens. One bare origin, because it also goes into the CSP frame-src."""
+    url = os.environ.get("UC_DIALPLAN_URL", "http://localhost:8091").rstrip("/")
+    if not DIALPLAN_URL_RE.match(url):
+        raise ValueError(f"UC_DIALPLAN_URL must look like http://localhost:8091 (one origin, no path): {url!r}")
+    return url
+
+
+async def tcp_reachable(url: str, timeout: float = 0.7) -> bool:
+    """True if something accepts connections at the URL's host and port. Sends no data."""
+    parts = urlsplit(url)
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)), timeout)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    writer.close()
+    return True
 
 
 class Investigate(BaseModel):
@@ -50,6 +73,7 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
     runs_dir.mkdir(parents=True, exist_ok=True)
     cfg = cfg or runner.RunnerConfig.from_env(ROOT, data)
     audit = Audit(data / "uc_audit.jsonl")
+    dialplan_url = dialplan_origin()
     state: dict[str, Any] = {"runner": os.environ.get("UC_NOMAD_RUNNER", "claude")}
     runs: dict[str, Run] = {}
     handles: dict[str, runner.Handle] = {}
@@ -85,7 +109,7 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self'; script-src 'self'; "
-                                                   "img-src 'self' data:; frame-ancestors 'none'")
+                                                   f"img-src 'self' data:; frame-src {dialplan_url}; frame-ancestors 'none'")
         return resp
 
     def active() -> Run | None:
@@ -100,6 +124,12 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         missing = [k for k, v in rd["checks"].items() if not v]
         return {"state": "offline", "label": "Offline", "detail": "Missing: " + ", ".join(missing), **rd}
 
+    async def dialplan_status() -> dict[str, Any]:
+        if await tcp_reachable(dialplan_url):
+            return {"state": "online", "label": "Online", "detail": f"Listening at {dialplan_url}."}
+        return {"state": "offline", "label": "Offline",
+                "detail": f"Nothing is listening at {dialplan_url}. Start it with dialplan_manager.ps1."}
+
     @app.get("/")
     async def index() -> FileResponse:
         return FileResponse(STATIC / "index.html")
@@ -110,6 +140,8 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         for m in mods:
             if m["id"] == "nomad":
                 m["status"] = module_status()
+            elif m["id"] == "dialplan":
+                m["status"], m["url"] = await dialplan_status(), dialplan_url
         return {"name": "UC Intelligence Platform", "modules": mods,
                 "settings": {"runner": state["runner"], "model": cfg.model, "mcp_config": str(cfg.mcp_config)}}
 
