@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UC Intelligence Platform</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span>UC Intelligence Platform</span>
+    </div>
+    <button id="open-settings" class="icon-btn" title="Settings" aria-label="Settings"></button>
+  </header>
+
+  <div class="shell">
+    <nav class="sidenav" aria-label="Modules">
+      <div class="nav-label">Modules</div>
+      <ul id="modules" class="nav-list"></ul>
+      <div class="nav-label">Recent investigations</div>
+      <ul id="recent" class="nav-list recent"></ul>
+    </nav>
+
+    <main id="nomad">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h1>Incident Investigation</h1>
+            <p class="muted" id="module-sub">Nomad agent</p>
+          </div>
+          <span id="status-badge" class="badge">…</span>
+        </div>
+        <form id="investigate" class="form-row" autocomplete="off">
+          <label for="case-key">Jira Case Number</label>
+          <div class="input-row">
+            <input id="case-key" name="key" placeholder="REP-12345" required maxlength="48" spellcheck="false">
+            <button id="go" class="primary" type="submit">Investigate</button>
+            <button id="stop" class="ghost hidden" type="button">Stop</button>
+          </div>
+          <details>
+            <summary>Paste the ticket text instead of reading it from Jira</summary>
+            <textarea id="ticket-text" rows="5" maxlength="20000" placeholder="Optional. Paste the ticket description here."></textarea>
+          </details>
+          <p id="form-msg" class="msg" role="status"></p>
+        </form>
+      </section>
+
+      <section id="exec" class="card hidden">
+        <div class="card-head">
+          <div>
+            <h2>Agent Execution</h2>
+            <p class="muted" id="exec-sub"></p>
+          </div>
+          <span id="exec-count" class="count"></span>
+        </div>
+        <div class="progress"><div id="progress-bar"></div></div>
+        <p id="demo-banner" class="banner hidden">Demo mode: synthetic replay. No real system was queried.</p>
+        <p id="login-hint" class="hint hidden">If a sign-in page opened in your browser, sign in there or click Skip. Skipped systems are reported as not checked.</p>
+        <ol id="steps" class="steps"></ol>
+        <details id="notes-box" class="notes hidden">
+          <summary>Agent notes</summary>
+          <ul id="notes"></ul>
+        </details>
+      </section>
+
+      <section id="findings" class="card hidden">
+        <div class="card-head">
+          <h2>Agent Findings</h2>
+          <div id="confidence" class="confidence hidden"><span id="conf-num"></span><small>validated confidence</small></div>
+        </div>
+        <p id="find-summary" class="lead"></p>
+        <div id="claims"></div>
+        <div id="not-checked" class="block hidden"><h3>Not checked</h3><ul></ul></div>
+        <div id="next-steps" class="block hidden"><h3>Next steps</h3><ul></ul></div>
+        <div id="evidence" class="block hidden"><h3>Evidence</h3><div class="chips"></div></div>
+        <div id="answer" class="block hidden"><h3>Agent answer</h3><div class="md"></div></div>
+        <p id="run-error" class="msg bad hidden"></p>
+        <p class="muted small">Read only. Nothing is posted to Jira, Slack or Drive from here.</p>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Settings</h2>
+      <fieldset>
+        <legend>Nomad runner</legend>
+        <label><input type="radio" name="runner" value="claude"> Claude Code + nomad MCP (real systems)</label>
+        <label><input type="radio" name="runner" value="demo"> Demo replay (synthetic, for trying the UI)</label>
+      </fieldset>
+      <label for="model">Model (empty = your Claude Code default)</label>
+      <input id="model" name="model" placeholder="e.g. claude-opus-5-5" maxlength="64">
+      <h3>Readiness</h3>
+      <ul id="checks" class="checks"></ul>
+      <p class="muted small" id="mcp-path"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="ghost">Close</button>
+        <button id="save-settings" value="save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

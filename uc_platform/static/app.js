@@ -1,0 +1,310 @@
+"use strict";
+// UC Intelligence Platform front end. All data is rendered with textContent; no HTML from the server is injected.
+
+const $ = (s) => document.querySelector(s);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICONS = {
+  search: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm9 16-4.3-4.3",
+  gear: "M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm7.4 3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-4l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+};
+const STATE_LABEL = { completed: "Completed", running: "Running", pending: "Pending", not_run: "Not run" };
+
+function icon(name) {
+  const s = document.createElementNS(SVG_NS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("fill", "none");
+  s.setAttribute("stroke", "currentColor");
+  s.setAttribute("stroke-width", "2");
+  s.setAttribute("stroke-linecap", "round");
+  s.setAttribute("stroke-linejoin", "round");
+  const p = document.createElementNS(SVG_NS, "path");
+  p.setAttribute("d", ICONS[name] || ICONS.search);
+  s.appendChild(p);
+  return s;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    ...opts,
+    headers: { "content-type": "application/json", "x-requested-with": "uc", ...(opts.headers || {}) },
+  });
+  const body = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(body?.detail || body || `HTTP ${r.status}`);
+  return body;
+}
+
+let platform = null;
+let source = null;
+let currentRun = null;
+
+async function loadPlatform() {
+  platform = await api("/api/platform");
+  const ul = $("#modules");
+  ul.replaceChildren();
+  for (const m of platform.modules) {
+    const b = el("button", m.id === "nomad" ? "active" : "");
+    b.appendChild(icon(m.icon));
+    const t = el("span", "", m.name);
+    t.appendChild(el("span", "sub", `${m.agent} agent`));
+    b.appendChild(t);
+    const li = el("li");
+    li.appendChild(b);
+    ul.appendChild(li);
+  }
+  const nomad = platform.modules.find((m) => m.id === "nomad");
+  const st = nomad.status;
+  const badge = $("#status-badge");
+  badge.className = `badge ${st.state}`;
+  badge.textContent = st.label;
+  badge.title = st.detail;
+  $("#module-sub").textContent = `${nomad.agent} agent · ${nomad.description}`;
+}
+
+async function loadRecent() {
+  const list = await api("/api/nomad/runs");
+  const ul = $("#recent");
+  ul.replaceChildren();
+  if (!list.length) ul.appendChild(el("li", "muted small", "None yet"));
+  for (const r of list.slice(0, 15)) {
+    const b = el("button", currentRun && currentRun.id === r.id ? "active" : "");
+    b.appendChild(el("span", "", r.key + (r.runner === "demo" ? " (demo)" : "")));
+    const conf = r.confidence !== null && r.confidence !== undefined ? `${r.confidence}%` : r.status;
+    b.appendChild(el("span", `pill ${r.status === "done" ? "ok" : r.status}`, conf));
+    b.addEventListener("click", () => openRun(r.id));
+    const li = el("li");
+    li.appendChild(b);
+    ul.appendChild(li);
+  }
+}
+
+function setBusy(busy) {
+  $("#go").disabled = busy;
+  $("#stop").classList.toggle("hidden", !busy);
+  $("#case-key").disabled = busy;
+}
+
+async function openRun(id) {
+  if (source) source.close();
+  const run = await api(`/api/nomad/runs/${encodeURIComponent(id)}`);
+  render(run);
+  if (run.status === "running") follow(id);
+}
+
+function follow(id) {
+  if (source) source.close();
+  source = new EventSource(`/api/nomad/runs/${encodeURIComponent(id)}/events`);
+  source.addEventListener("run", (e) => render(JSON.parse(e.data)));
+  source.addEventListener("end", () => { source.close(); source = null; loadRecent(); });
+  source.onerror = () => { /* the browser retries; render() keeps the last state */ };
+}
+
+function render(run) {
+  currentRun = run;
+  const running = run.status === "running";
+  setBusy(running);
+  $("#exec").classList.remove("hidden");
+  $("#exec-count").textContent = `${run.steps_done}/${run.steps_total} steps`;
+  $("#progress-bar").style.width = `${Math.round((100 * run.steps_done) / run.steps_total)}%`;
+  const when = new Date(run.created_at).toLocaleString();
+  const tail = running ? "running" : run.status;
+  $("#exec-sub").textContent = `${run.key} · started ${when} · ${tail}`;
+  $("#demo-banner").classList.toggle("hidden", run.runner !== "demo");
+  const nomadRunning = run.phases.some((p) => p.calls.some((c) => c.status === "running" && c.tool.startsWith("mcp__nomad__")));
+  $("#login-hint").classList.toggle("hidden", !nomadRunning);
+
+  const ol = $("#steps");
+  ol.replaceChildren();
+  for (const p of run.phases) {
+    const li = el("li", `step ${p.state}`);
+    const dot = el("span", "dot");
+    if (p.state === "completed") dot.appendChild(icon("check"));
+    li.appendChild(dot);
+    const body = el("div");
+    body.appendChild(el("div", "step-title", p.title));
+    body.appendChild(el("div", "step-desc", p.desc));
+    if (p.calls.length) {
+      const cl = el("ul", "calls");
+      for (const c of p.calls) {
+        const row = el("li");
+        if (c.evidence_id) row.appendChild(el("span", "eid", c.evidence_id));
+        row.appendChild(el("span", "name", c.label));
+        row.appendChild(el("span", `pill ${c.status}`, c.status.replace("_", " ")));
+        if (c.summary) row.appendChild(el("span", "", c.summary));
+        cl.appendChild(row);
+      }
+      body.appendChild(cl);
+    }
+    li.appendChild(body);
+    li.appendChild(el("span", `pill ${p.state}`, STATE_LABEL[p.state] || p.state));
+    ol.appendChild(li);
+  }
+
+  const notes = run.notes || [];
+  $("#notes-box").classList.toggle("hidden", !notes.length);
+  const nl = $("#notes");
+  nl.replaceChildren(...notes.map((n) => el("li", "", n)));
+
+  renderFindings(run);
+}
+
+function list(sel, items) {
+  const box = $(sel);
+  box.classList.toggle("hidden", !items.length);
+  box.querySelector("ul").replaceChildren(...items.map((t) => el("li", "", t)));
+}
+
+function renderFindings(run) {
+  const f = run.findings;
+  const show = f || run.answer || run.error || run.evidence.length;
+  $("#findings").classList.toggle("hidden", !show);
+  if (!show) return;
+
+  const conf = $("#confidence");
+  conf.classList.toggle("hidden", !f);
+  if (f) {
+    const n = f.overall_confidence;
+    $("#conf-num").textContent = `${n}%`;
+    conf.className = `confidence ${n >= 75 ? "hi" : n >= 50 ? "mid" : "lo"}`;
+  }
+  $("#find-summary").textContent = f ? f.summary : run.status === "running" ? "Investigation in progress…" : "";
+
+  const claims = $("#claims");
+  claims.replaceChildren();
+  const adj = (f && f.adjustments) || [];
+  ((f && f.claims) || []).forEach((c, i) => {
+    const box = el("div", "claim");
+    const head = el("div", "claim-head");
+    head.appendChild(el("span", "claim-text", (i === 0 ? "Root cause: " : "") + c.text));
+    head.appendChild(el("span", "pill", `${c.confidence}%`));
+    box.appendChild(head);
+    const meta = el("div", "meta");
+    meta.appendChild(el("span", "", c.category.replace("_", " ")));
+    for (const e of c.evidence || []) meta.appendChild(el("span", "eid", e));
+    box.appendChild(meta);
+    for (const a of adj.filter((x) => x.claim_index === i)) {
+      box.appendChild(el("div", "adj", `Capped ${a.from}% → ${a.to}%: ${a.reason}`));
+    }
+    claims.appendChild(box);
+  });
+  for (const p of (f && f.problems) || []) claims.appendChild(el("p", "msg bad", p));
+
+  list("#not-checked", (f && f.not_checked_sources) || run.evidence.filter((e) => ["not_checked", "auth_expired", "error"].includes(e.status)).map((e) => `${e.id} ${e.label}: ${e.summary}`));
+  list("#next-steps", (f && f.next_steps) || []);
+
+  const ev = $("#evidence");
+  ev.classList.toggle("hidden", !run.evidence.length);
+  const chips = ev.querySelector(".chips");
+  chips.replaceChildren();
+  for (const e of run.evidence) {
+    const chip = el("span", `chip ${e.status}`);
+    chip.appendChild(el("span", "eid", e.id));
+    chip.appendChild(el("span", "", e.label));
+    chip.title = `${e.status}: ${e.summary}`;
+    chips.appendChild(chip);
+  }
+
+  const ans = $("#answer");
+  ans.classList.toggle("hidden", !run.answer);
+  if (run.answer) ans.querySelector(".md").replaceChildren(markdown(run.answer));
+
+  const err = $("#run-error");
+  err.classList.toggle("hidden", !run.error);
+  err.textContent = run.error || "";
+}
+
+// Minimal, safe markdown: headings, bullets, paragraphs, **bold**, `code`. Everything goes through textContent.
+function inline(text) {
+  const frag = document.createDocumentFragment();
+  for (const part of text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)) {
+    if (!part) continue;
+    if (part.startsWith("**") && part.endsWith("**")) frag.appendChild(el("strong", "", part.slice(2, -2)));
+    else if (part.startsWith("`") && part.endsWith("`")) frag.appendChild(el("code", "", part.slice(1, -1)));
+    else frag.appendChild(document.createTextNode(part));
+  }
+  return frag;
+}
+
+function markdown(src) {
+  const root = document.createDocumentFragment();
+  let ul = null;
+  for (const raw of src.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const h = line.match(/^#{1,6}\s+(.*)$/);
+    const b = line.match(/^\s*[-*]\s+(.*)$/);
+    if (b) {
+      if (!ul) { ul = el("ul"); root.appendChild(ul); }
+      const li = el("li");
+      li.appendChild(inline(b[1]));
+      ul.appendChild(li);
+      continue;
+    }
+    ul = null;
+    if (h) { const x = el("h4"); x.appendChild(inline(h[1])); root.appendChild(x); }
+    else if (line.trim()) { const p = el("p"); p.appendChild(inline(line)); root.appendChild(p); }
+  }
+  return root;
+}
+
+async function investigate(ev) {
+  ev.preventDefault();
+  const msg = $("#form-msg");
+  msg.className = "msg";
+  msg.textContent = "";
+  try {
+    const run = await api("/api/nomad/runs", {
+      method: "POST",
+      body: JSON.stringify({ key: $("#case-key").value, ticket_text: $("#ticket-text").value }),
+    });
+    render(run);
+    follow(run.id);
+    loadRecent();
+  } catch (e) {
+    msg.className = "msg bad";
+    msg.textContent = e.message;
+  }
+}
+
+async function stop() {
+  if (!currentRun) return;
+  try { await api(`/api/nomad/runs/${encodeURIComponent(currentRun.id)}/cancel`, { method: "POST" }); }
+  catch (e) { $("#form-msg").textContent = e.message; }
+}
+
+function openSettings() {
+  const s = platform.settings;
+  for (const r of document.querySelectorAll("input[name=runner]")) r.checked = r.value === s.runner;
+  $("#model").value = s.model || "";
+  const st = platform.modules.find((m) => m.id === "nomad").status;
+  const names = { claude_cli: "Claude Code CLI on PATH", mcp_config: "nomad MCP config (.mcp.json)", inventory: "Host inventory (config/inventory)" };
+  $("#checks").replaceChildren(...Object.entries(st.checks).map(([k, v]) => el("li", v ? "yes" : "no", names[k] || k)));
+  $("#mcp-path").textContent = `MCP config: ${s.mcp_config}`;
+  $("#settings").showModal();
+}
+
+async function saveSettings(ev) {
+  if (ev.submitter?.value !== "save") return;
+  const runner = document.querySelector("input[name=runner]:checked")?.value;
+  await api("/api/settings", { method: "POST", body: JSON.stringify({ runner, model: $("#model").value.trim() }) });
+  await loadPlatform();
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  $("#open-settings").appendChild(icon("gear"));
+  $("#open-settings").addEventListener("click", openSettings);
+  $("#settings-form").addEventListener("submit", saveSettings);
+  $("#investigate").addEventListener("submit", investigate);
+  $("#stop").addEventListener("click", stop);
+  await loadPlatform();
+  await loadRecent();
+  const runs = await api("/api/nomad/runs");
+  const live = runs.find((r) => r.status === "running");
+  if (live) openRun(live.id);
+});

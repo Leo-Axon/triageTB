@@ -74,6 +74,29 @@ Differences from the original: TLS is always verified (SBC private CA via `NOMAD
 `AXON_SBC_TLS_INSECURE`); no session tokens are cached on disk (the original kept them in `tools/*/.secrets/`);
 CCS DB passwords are typed per cluster instead of stored in Windows environment variables.
 
+## UC Intelligence Platform (`uc_platform/`)
+
+One local dashboard for Ops UC tools and AI agents. Nomad ("Incident Investigation") is the first module.
+
+```bash
+.venv/Scripts/python -m uc_platform          # http://127.0.0.1:8100
+```
+
+Type a Jira key (`REP-12345`, or just `12345`) and click **Investigate**. The server starts headless Claude Code
+(`claude -p --output-format stream-json`) with the nomad MCP from `.mcp.json`; every tool call becomes a step on the
+page, and the findings come from `validate_report`. It uses your own Claude Code login, no API key.
+
+- Allowed tools: `mcp__nomad` plus the read-only tools of the claude.ai Atlassian connector. Bash, Write, Edit, Web
+  are denied, and anything else not allowed is denied by headless Claude Code.
+- Jira: sign the Atlassian connector in once (`claude` in a terminal, `/mcp`, Atlassian), or paste the ticket text.
+- One run at a time (logins pop up in your browser). Each run is a fresh MCP process, so logins are asked again per run.
+- Settings (gear): runner `claude` (real) or `demo` (synthetic replay, clearly labelled), and the model.
+- Env: `UC_PORT`, `UC_DATA_DIR`, `UC_NOMAD_RUNNER`, `UC_NOMAD_MODEL`, `UC_NOMAD_MCP_CONFIG`, `UC_NOMAD_JIRA_TOOLS`.
+- Run history: `data/uc_runs/*.json`; audit: `data/uc_audit.jsonl` (both git-ignored).
+
+Adding a module: register it in `uc_platform/modules/__init__.py`, add its API routes in `uc_platform/server.py`
+and its panel in `uc_platform/static/`.
+
 ## Layout
 
 ```

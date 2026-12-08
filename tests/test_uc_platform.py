@@ -1,0 +1,141 @@
+import json
+import sys
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from uc_platform import server
+from uc_platform.modules.nomad import runner
+from uc_platform.modules.nomad.agent import DemoScript, Run, StreamParser, build_prompt, phase_of
+
+H = {"x-requested-with": "uc"}
+
+
+def replay(key="REP-1"):
+    run = Run(key=key, runner="demo")
+    p = StreamParser(run)
+    for _, ev in DemoScript.events(key):
+        p.apply(ev)
+    return run
+
+
+def test_phase_mapping():
+    assert phase_of("mcp__nomad__homer_search_call") == "sip"
+    assert phase_of("mcp__nomad__cloudwatch_whoami") == "scope"
+    assert phase_of("mcp__nomad__cloudwatch_lookup") == "config"
+    assert phase_of("mcp__nomad__validate_report") == "validate"
+    assert phase_of("mcp__claude_ai_Atlassian__getJiraIssue") == "ticket"
+    assert phase_of("Read") is None
+
+
+def test_parser_builds_steps_and_findings():
+    run = replay()
+    run.status = "done"
+    snap = run.snapshot()
+    states = {p["id"]: p["state"] for p in snap["phases"]}
+    assert states == {"ticket": "completed", "scope": "completed", "sip": "completed", "media": "completed",
+                      "config": "completed", "validate": "completed"}
+    assert snap["findings"]["overall_confidence"] == 72
+    assert [e["id"] for e in snap["evidence"]] == ["E1", "E2", "E3", "E4"]
+    assert snap["evidence"][2]["status"] == "not_checked"
+    assert "DEMO" in snap["answer"]
+    ticket = snap["phases"][0]["calls"][0]
+    assert "silence" not in ticket["summary"]  # ticket body is not kept
+
+
+def test_running_and_pending_states():
+    run = Run(key="REP-2", runner="claude")
+    p = StreamParser(run)
+    p.apply({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "t1", "name": "mcp__nomad__homer_search_call", "input": {"password": "x"}}]}})
+    states = {x["id"]: x["state"] for x in run.phases()}
+    assert states["sip"] == "running" and states["media"] == "pending"
+    p.apply({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "Permission to use tool denied"}]}})
+    assert run.calls[0].status == "denied"
+    run.status = "done"
+    assert {x["id"]: x["state"] for x in run.phases()}["media"] == "not_run"
+
+
+def test_init_reports_missing_mcp():
+    run = Run(key="REP-3", runner="claude")
+    StreamParser(run).apply({"type": "system", "subtype": "init", "mcp_servers": [{"name": "nomad", "status": "failed"}]})
+    assert run.mcp_status == "failed" and "will not work" in run.notes[0]
+
+
+def test_prompt_and_command():
+    assert "Do not fetch it from Jira" in build_prompt("REP-9", "body")
+    assert "Atlassian Jira tools" in build_prompt("REP-9")
+    cfg = runner.RunnerConfig(repo_root=server.ROOT, mcp_config=server.ROOT / ".mcp.json.example", work_dir=server.ROOT)
+    if runner.claude_executable():
+        cmd = runner.command(cfg)
+        assert "-p" in cmd and "Bash" in cmd[cmd.index("--disallowedTools") + 1]
+        assert not any("REP-" in c for c in cmd)  # the prompt goes over stdin
+
+
+def test_normalize_key():
+    assert server.normalize_key("12345") == "REP-12345"
+    assert server.normalize_key(" rep-7 ") == "REP-7"
+    with pytest.raises(Exception):
+        server.normalize_key("REP-1; rm -rf")
+
+
+@pytest.fixture()
+def client(tmp_path):
+    cfg = runner.RunnerConfig(repo_root=tmp_path, mcp_config=tmp_path / "missing.json", work_dir=tmp_path / "w")
+    app = server.create_app(data_dir=tmp_path, cfg=cfg)
+    return TestClient(app), app
+
+
+def wait(c, rid, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        r = c.get(f"/api/nomad/runs/{rid}").json()
+        if r["status"] != "running":
+            return r
+        time.sleep(0.2)
+    raise AssertionError("run did not finish")
+
+
+def test_api_guards(client):
+    c, _ = client
+    assert c.post("/api/settings", json={"runner": "demo"}).status_code == 403
+    assert c.get("/api/platform", headers={"host": "evil.example:8100"}).status_code == 421
+    st = c.get("/api/platform").json()["modules"][0]["status"]
+    assert st["state"] == "offline"
+    assert c.post("/api/nomad/runs", json={"key": "REP-1"}, headers=H).status_code == 503
+
+
+def test_demo_run_end_to_end(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr("uc_platform.modules.nomad.agent.DemoScript.events",
+                        staticmethod(lambda key, _e=DemoScript.events: [(0, ev) for _, ev in _e(key)]))
+    assert c.post("/api/settings", json={"runner": "demo"}, headers=H).json()["runner"] == "demo"
+    r = c.post("/api/nomad/runs", json={"key": "4242"}, headers=H).json()
+    assert r["key"] == "REP-4242"
+    done = wait(c, r["id"])
+    assert done["status"] == "done" and done["steps_done"] == 6
+    assert c.get("/api/nomad/runs").json()[0]["confidence"] == 72
+
+
+def test_claude_runner_subprocess(client, tmp_path, monkeypatch):
+    """Exercise the real subprocess path with a stand-in for `claude` that emits stream-json."""
+    c, app = client
+    fake = tmp_path / "fake_claude.py"
+    events = [
+        {"type": "system", "subtype": "init", "mcp_servers": [{"name": "nomad", "status": "connected"}]},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a", "name": "mcp__nomad__resolve_host",
+                                                      "input": {"system": "homer", "key": "x"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "a", "content": [
+            {"type": "text", "text": json.dumps({"evidence_id": "E1", "status": "ok", "summary": "resolved"})}]}]}},
+        {"type": "result", "subtype": "success", "result": "## Summary\nok", "total_cost_usd": 0.01},
+    ]
+    fake.write_text("import sys, json\nprompt = sys.stdin.read()\nassert 'REP-77' in prompt\n"
+                    + "".join(f"print({json.dumps(json.dumps(e))})\n" for e in events), "utf-8")
+    monkeypatch.setattr(runner, "command", lambda cfg: [sys.executable, str(fake)])
+    monkeypatch.setattr(runner, "readiness", lambda cfg: {"ready": True, "checks": {}})
+    r = c.post("/api/nomad/runs", json={"key": "REP-77"}, headers=H).json()
+    done = wait(c, r["id"])
+    assert done["status"] == "done", done
+    assert done["evidence"][0]["id"] == "E1" and done["answer"].startswith("## Summary")

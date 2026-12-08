@@ -14,3 +14,4 @@ config/hosts.json
 config/inventory/
 .mcp.json
 cases/
+.claude/launch.json

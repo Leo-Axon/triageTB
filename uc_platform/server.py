@@ -1,0 +1,195 @@
+"""UC Intelligence Platform web server. Local only: binds to 127.0.0.1 and rejects other Host headers."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import threading
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from nomad_portal.audit import Audit
+
+from . import modules
+from .modules.nomad import runner
+from .modules.nomad.agent import CASE_KEY, Run
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = Path(__file__).parent / "static"
+PORT = int(os.environ.get("UC_PORT", "8100"))
+
+
+class Investigate(BaseModel):
+    key: str = Field(min_length=1, max_length=48)
+    ticket_text: str = Field(default="", max_length=20_000)
+
+
+class SettingsBody(BaseModel):
+    runner: Literal["claude", "demo"] | None = None
+    model: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9._\[\]-]*$")
+
+
+def normalize_key(raw: str) -> str:
+    k = raw.strip()
+    if k.isdigit():
+        k = f"REP-{k}"
+    k = k.upper() if k.upper().startswith("REP-") else k.lower()
+    if not CASE_KEY.match(k):
+        raise HTTPException(422, "Use a Jira key like REP-12345 (or P1-short-name).")
+    return k
+
+
+def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = None) -> FastAPI:
+    data = data_dir or Path(os.environ.get("UC_DATA_DIR", ROOT / "data"))
+    runs_dir = data / "uc_runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    cfg = cfg or runner.RunnerConfig.from_env(ROOT, data)
+    audit = Audit(data / "uc_audit.jsonl")
+    state: dict[str, Any] = {"runner": os.environ.get("UC_NOMAD_RUNNER", "claude")}
+    runs: dict[str, Run] = {}
+    handles: dict[str, runner.Handle] = {}
+    lock = threading.Lock()
+
+    for p in sorted(runs_dir.glob("*.json")):  # history from earlier sessions
+        try:
+            r = Run.model_validate_json(p.read_text("utf-8"))
+            if r.status == "running":
+                r.status, r.error = "failed", "Dashboard restarted while this run was active."
+            runs[r.id] = r
+        except ValueError:
+            continue
+
+    def save(run: Run) -> None:
+        (runs_dir / f"{run.id}.json").write_text(run.model_dump_json(indent=1), "utf-8")
+
+    def done(run: Run) -> None:
+        save(run)
+        audit.log("nomad_run_end", run=run.id, key=run.key, status=run.status, calls=len(run.calls),
+                  confidence=(run.findings or {}).get("overall_confidence"))
+
+    app = FastAPI(title="UC Intelligence Platform", docs_url=None, redoc_url=None, openapi_url=None)
+    allowed_hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", "testserver"}
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if request.headers.get("host") not in allowed_hosts:  # DNS-rebinding protection
+            return Response("bad host", status_code=421)
+        if request.method in ("POST", "PUT", "DELETE") and request.headers.get("x-requested-with") != "uc":
+            return Response("missing x-requested-with header", status_code=403)
+        resp = await call_next(request)
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self'; script-src 'self'; "
+                                                   "img-src 'self' data:; frame-ancestors 'none'")
+        return resp
+
+    def active() -> Run | None:
+        return next((r for r in runs.values() if r.status == "running"), None)
+
+    def module_status() -> dict[str, Any]:
+        rd = runner.readiness(cfg)
+        if state["runner"] == "demo":
+            return {"state": "demo", "label": "Demo", "detail": "Synthetic replay. No real systems are queried.", **rd}
+        if rd["ready"]:
+            return {"state": "online", "label": "Online", "detail": "Claude Code + nomad MCP ready.", **rd}
+        missing = [k for k, v in rd["checks"].items() if not v]
+        return {"state": "offline", "label": "Offline", "detail": "Missing: " + ", ".join(missing), **rd}
+
+    @app.get("/")
+    async def index() -> FileResponse:
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/api/platform")
+    async def platform() -> dict[str, Any]:
+        mods = modules.public()
+        for m in mods:
+            if m["id"] == "nomad":
+                m["status"] = module_status()
+        return {"name": "UC Intelligence Platform", "modules": mods,
+                "settings": {"runner": state["runner"], "model": cfg.model, "mcp_config": str(cfg.mcp_config)}}
+
+    @app.post("/api/settings")
+    async def settings(body: SettingsBody) -> dict[str, Any]:
+        if body.runner:
+            state["runner"] = body.runner
+        if body.model is not None:
+            cfg.model = body.model
+        audit.log("settings", runner=state["runner"], model=cfg.model)
+        return {"runner": state["runner"], "model": cfg.model}
+
+    @app.post("/api/nomad/runs")
+    async def investigate(body: Investigate) -> dict[str, Any]:
+        key = normalize_key(body.key)
+        with lock:
+            if active():
+                raise HTTPException(409, "An investigation is already running. Wait for it or stop it.")
+            if state["runner"] == "claude" and not runner.readiness(cfg)["ready"]:
+                raise HTTPException(503, module_status()["detail"])
+            run = Run(key=key, runner=state["runner"], ticket_pasted=bool(body.ticket_text.strip()))
+            runs[run.id] = run
+        audit.log("nomad_run_start", run=run.id, key=key, runner=run.runner, ticket_pasted=run.ticket_pasted)
+        handles[run.id] = runner.start(run, cfg, body.ticket_text, done)
+        return run.snapshot()
+
+    @app.get("/api/nomad/runs")
+    async def list_runs() -> list[dict[str, Any]]:
+        out = sorted(runs.values(), key=lambda r: r.created_at, reverse=True)[:50]
+        return [{"id": r.id, "key": r.key, "status": r.status, "runner": r.runner, "created_at": r.created_at,
+                 "confidence": (r.findings or {}).get("overall_confidence")} for r in out]
+
+    def get_run(rid: str) -> Run:
+        r = runs.get(rid)
+        if r is None:
+            raise HTTPException(404, "run not found")
+        return r
+
+    @app.get("/api/nomad/runs/{rid}")
+    async def run_detail(rid: str) -> dict[str, Any]:
+        return get_run(rid).snapshot()
+
+    @app.post("/api/nomad/runs/{rid}/cancel")
+    async def cancel(rid: str) -> dict[str, Any]:
+        r = get_run(rid)
+        h = handles.get(rid)
+        if r.status != "running" or h is None:
+            raise HTTPException(409, "run is not active")
+        h.cancel()
+        audit.log("nomad_run_cancel", run=rid)
+        return {"ok": True}
+
+    @app.get("/api/nomad/runs/{rid}/events")
+    async def events(rid: str, request: Request) -> StreamingResponse:
+        r = get_run(rid)
+
+        async def gen():  # type: ignore[no-untyped-def]
+            seen = -1
+            while not await request.is_disconnected():
+                if r.version != seen:
+                    seen = r.version
+                    yield f"event: run\ndata: {json.dumps(r.snapshot(), default=str)}\n\n"
+                if r.status != "running":
+                    yield "event: end\ndata: {}\n\n"
+                    return
+                await asyncio.sleep(0.4)
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.state.runs, app.state.cfg, app.state.handles = runs, cfg, handles
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    print(f"UC Intelligence Platform: http://127.0.0.1:{PORT}")
+    uvicorn.run(create_app(), host="127.0.0.1", port=PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
