@@ -86,7 +86,7 @@ async def search_call(homer_host: str, call_id: str, from_ms: int | None = None,
     window = {"host": host.fqdn, "from_ms": fr, "to_ms": to}
     if r.status_code == 401:
         return result("auth_expired", f"Homer token rejected on {host.fqdn}.", notes=["Call nomad_login for homer."], window=window)
-    if r.status_code != 200:
+    if r.status_code not in (200, 201):  # Homer 7 answers searches with 201 Created
         return error(f"Homer search HTTP {r.status_code}.", window=window)
     body = r.json()
     rows = body.get("data") if isinstance(body.get("data"), list) else []

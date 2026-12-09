@@ -96,7 +96,7 @@ class HomerConnector(Connector):
                 return ToolResult(status="error", summary=f"Homer unreachable: {type(e).__name__}", tags=["sip"])
         if r.status_code == 401:
             return ToolResult(status="auth_expired", summary=f"Homer session for {hid} expired.", notes=["Log in again."], tags=["sip"])
-        if r.status_code != 200:
+        if r.status_code not in (200, 201):  # Homer 7 answers searches with 201 Created
             return ToolResult(status="error", summary=f"Homer returned HTTP {r.status_code}.", tags=["sip"])
         body = r.json()
         rows = body.get("data") if isinstance(body.get("data"), list) else []
