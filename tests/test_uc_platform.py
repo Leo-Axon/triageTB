@@ -260,3 +260,21 @@ def test_access_issue_kinds_for_aws_and_systems():
     assert system_of("mcp__nomad__ccs_db_lookup_cnc") == "ccs_db"
     assert system_of("mcp__nomad__sbc_download_ini") == "sbc"
     assert aws_profile("AWS session expired for carbyne-gov.") == "carbyne-gov"
+
+
+def test_delete_runs_from_history(client, tmp_path):
+    c, app = client
+    h = {"x-requested-with": "uc"}
+    from uc_platform.modules.nomad.agent import Run
+    for i, st in enumerate(("done", "failed", "running")):
+        r = Run(id=f"r{i}", module="nomad", key="REP-1", runner="demo", status=st, created_at=f"2026-01-0{i+1}T00:00:00+00:00")
+        (tmp_path / "uc_runs" / f"r{i}.json").write_text(r.model_dump_json(), "utf-8")
+    from uc_platform import server
+    cfg = server.runner.RunnerConfig(repo_root=tmp_path, mcp_config=tmp_path / "missing.json", work_dir=tmp_path / "w")
+    from fastapi.testclient import TestClient
+    c = TestClient(server.create_app(data_dir=tmp_path, cfg=cfg))
+    assert c.delete("/api/nomad/runs/r0", headers=h).json() == {"deleted": 1}
+    assert not (tmp_path / "uc_runs" / "r0.json").exists()
+    assert c.delete("/api/nomad/runs/r9", headers=h).status_code == 404
+    assert c.delete("/api/nomad/runs", headers=h).json() == {"deleted": 2}   # r1 + the restarted "running" one
+    assert c.get("/api/nomad/runs").json() == []

@@ -129,16 +129,42 @@ async function loadRecent() {
   const ul = $("#recent");
   ul.replaceChildren();
   if (!list.length) ul.appendChild(el("li", "muted small", "None yet"));
+  $("#clear-recent").classList.toggle("hidden", !list.some((r) => r.status !== "running"));
   for (const r of list.slice(0, 15)) {
     const b = el("button", currentRun && currentRun.id === r.id ? "active" : "");
-    b.appendChild(el("span", "", r.key + (r.runner === "demo" ? " (demo)" : "")));
+    const name = el("span", "r-name", r.key + (r.runner === "demo" ? " (demo)" : ""));
+    name.appendChild(el("span", "sub", shortTime(r.created_at)));
+    b.appendChild(name);
     const conf = r.confidence !== null && r.confidence !== undefined ? `${r.confidence}%` : r.status;
     b.appendChild(el("span", `pill ${r.status === "done" ? "ok" : r.status}`, conf));
     b.addEventListener("click", () => openRun(r.id));
-    const li = el("li");
+    const li = el("li", "r-item");
     li.appendChild(b);
+    if (r.status !== "running") {
+      const x = el("button", "r-del", "×");
+      x.type = "button";
+      x.title = "Delete from history";
+      x.setAttribute("aria-label", `Delete ${r.key} run from history`);
+      x.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        await api(`/api/nomad/runs/${encodeURIComponent(r.id)}`, { method: "DELETE" });
+        loadRecent();
+      });
+      li.appendChild(x);
+    }
     ul.appendChild(li);
   }
+}
+
+function shortTime(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+async function clearRecent() {
+  if (!confirm("Delete all finished investigations from this list? Saved case reports are kept.")) return;
+  await api("/api/nomad/runs", { method: "DELETE" });
+  loadRecent();
 }
 
 function setBusy(busy) {
@@ -496,6 +522,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#settings-form").addEventListener("submit", saveSettings);
   $("#investigate").addEventListener("submit", investigate);
   $("#stop").addEventListener("click", stop);
+  $("#clear-recent").addEventListener("click", clearRecent);
   $("#access-form").addEventListener("submit", retryAccess);
   $("#access-open").addEventListener("click", () => currentRun && openAccess(currentRun));
   await loadPlatform();

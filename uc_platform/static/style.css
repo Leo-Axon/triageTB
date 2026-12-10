@@ -31,6 +31,18 @@ h3 { font-size: 11px; margin: 18px 0 8px; color: var(--muted); text-transform: u
 .nav-list .sub { display: block; font-size: 11px; color: var(--muted); }
 .recent button { font-size: 13px; justify-content: space-between; }
 .recent .pill { font-size: 11px; }
+.recent .r-item { position: relative; }
+.recent .r-name { display: flex; flex-direction: column; gap: 1px; }
+.recent .r-del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px;
+  padding: 0; justify-content: center; border-radius: 6px; background: var(--panel-2); color: var(--muted);
+  font-size: 15px; line-height: 1; opacity: 0; }
+.recent .r-item:hover .r-del, .recent .r-del:focus-visible { opacity: 1; }
+.recent .r-item:hover .pill { visibility: hidden; }
+.recent .r-del:hover { color: var(--text); background: var(--panel); }
+.recent-head { display: flex; justify-content: space-between; align-items: center; }
+.link-btn { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer;
+  text-transform: none; letter-spacing: 0; padding: 0; }
+.link-btn:hover { color: var(--text); text-decoration: underline; }
 @media (max-width: 860px) { .shell { grid-template-columns: 1fr; } .sidenav { border-right: 0; border-bottom: 1px solid var(--line); } }
 
 main { padding: 24px; max-width: 1040px; width: 100%; }

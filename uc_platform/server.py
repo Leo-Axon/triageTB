@@ -224,6 +224,30 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         return [{"id": r.id, "key": r.key, "status": r.status, "runner": r.runner, "created_at": r.created_at,
                  "confidence": (r.findings or {}).get("overall_confidence")} for r in out]
 
+    def forget_run(r: Run) -> None:
+        runs.pop(r.id, None)
+        (runs_dir / f"{r.id}.json").unlink(missing_ok=True)
+
+    @app.delete("/api/nomad/runs/{rid}")
+    async def delete_run(rid: str) -> dict[str, Any]:
+        """Remove a finished run from the history. Case reports under cases/ are kept."""
+        with lock:
+            r = get_run(rid)
+            if r.status == "running":
+                raise HTTPException(409, "Stop the run before deleting it.")
+            forget_run(r)
+        audit.log("nomad_run_deleted", run=rid, key=r.key)
+        return {"deleted": 1}
+
+    @app.delete("/api/nomad/runs")
+    async def clear_runs() -> dict[str, Any]:
+        with lock:
+            done = [r for r in runs.values() if r.status != "running"]
+            for r in done:
+                forget_run(r)
+        audit.log("nomad_runs_cleared", count=len(done))
+        return {"deleted": len(done)}
+
     def get_run(rid: str) -> Run:
         r = runs.get(rid)
         if r is None:
