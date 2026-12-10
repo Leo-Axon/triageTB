@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import asyncio
+
+import httpx
 import html
 import secrets
 import sys
@@ -106,6 +108,8 @@ class Vault:
                 session = await verify(creds)
             except AuthFailed:
                 raise
+            except (httpx.TransportError, TimeoutError, OSError):
+                raise  # unreachable is not a bad password: let the caller report it as a network error
             except Exception as ex:  # network etc. Never include creds in the message.
                 raise AuthFailed(f"{title}: login could not be verified ({type(ex).__name__}).") from None
             e = Entry(creds=creds, session=session)

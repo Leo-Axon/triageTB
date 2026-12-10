@@ -66,7 +66,8 @@ def evidence_tool(fn: Callable[..., Awaitable[dict]]) -> Callable[..., Awaitable
         except (LookupError, ValueError, FileNotFoundError) as ex:
             out = error(str(ex))
         except httpx.ConnectError as ex:
-            hint = "TLS certificate not trusted; set NOMAD_CA_BUNDLE." if "CERTIFICATE" in str(ex).upper() else "Is the VPN connected?"
+            hint = ("TLS certificate not trusted; set NOMAD_CA_BUNDLE." if "CERTIFICATE" in str(ex).upper()
+                    else "network unreachable (VPN not connected or no route to this host). This is not a login problem.")
             out = result("error", f"Could not connect: {hint}")
         except (httpx.TimeoutException, TimeoutError):
             out = result("error", "Timed out talking to the system.")
