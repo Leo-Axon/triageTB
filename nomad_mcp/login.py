@@ -24,6 +24,8 @@ from urllib.parse import parse_qs
 
 import httpx
 
+from . import credstore
+
 POPUP_TIMEOUT_S = 180
 SESSION_TTL_S = 8 * 3600
 MAX_POPUPS_PER_10_MIN = 4
@@ -125,6 +127,17 @@ class Vault:
             e = self.get(system, scope)
             if e:
                 return e
+            stored = credstore.load(system, scope)
+            if stored:
+                try:
+                    session = await _check(title, verify, stored)
+                except AuthFailed:
+                    credstore.forget(system, scope)   # password changed: ask again below
+                    hint = "The remembered login was rejected, so it was forgotten. " + hint
+                else:
+                    e = Entry(creds=stored, session=session)
+                    self._data[(system, scope)] = e
+                    return e
             if system in no_account_systems():
                 raise NotChecked(f"{title}: no account for this system yet (marked by the user). "
                                  "Not checked; re-enable it in the dashboard Settings once an account exists.")
@@ -139,17 +152,25 @@ class Vault:
             if creds is None:
                 self.skipped.add((system, scope))
                 raise NotChecked(f"{title}: the user skipped the login or it timed out.")
-            try:
-                session = await verify(creds)
-            except AuthFailed:
-                raise
-            except (httpx.TransportError, TimeoutError, OSError):
-                raise  # unreachable is not a bad password: let the caller report it as a network error
-            except Exception as ex:  # network etc. Never include creds in the message.
-                raise AuthFailed(f"{title}: login could not be verified ({type(ex).__name__}).") from None
+            remember = creds.pop("_remember", "") == "1"
+            session = await _check(title, verify, creds)
+            if remember:
+                credstore.store(system, scope, creds)
             e = Entry(creds=creds, session=session)
             self._data[(system, scope)] = e
             return e
+
+
+async def _check(title: str, verify: Callable[[dict[str, str]], Awaitable[dict[str, object]]],
+                 creds: dict[str, str]) -> dict[str, object]:
+    try:
+        return await verify(creds)
+    except AuthFailed:
+        raise
+    except (httpx.TransportError, TimeoutError, OSError):
+        raise  # unreachable is not a bad password: let the caller report it as a network error
+    except Exception as ex:  # Never include creds in the message.
+        raise AuthFailed(f"{title}: login could not be verified ({type(ex).__name__}).") from None
 
 
 VAULT = Vault()
@@ -168,6 +189,7 @@ h1{{font-size:18px;margin:0 0 4px}} p{{color:var(--mut);margin:0 0 16px;font-siz
 label{{display:block;font-size:13px;margin:12px 0 4px}}
 input{{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:transparent;color:inherit;font:inherit}}
 .row{{display:flex;gap:8px;margin-top:20px}} button{{flex:1;padding:10px;border-radius:8px;border:1px solid var(--bd);font:inherit;cursor:pointer;background:transparent;color:inherit}}
+label.remember{{display:flex;gap:8px;align-items:flex-start;color:var(--mut)}} label.remember input{{width:auto;margin-top:3px}}
 button.none{{width:100%;margin-top:8px;border:0;color:var(--mut);text-decoration:underline;padding:6px}}
 button.go{{background:var(--acc);border-color:var(--acc);color:#fff}}
 </style></head><body><form method="post" autocomplete="off">
@@ -193,6 +215,9 @@ def ask_in_browser(title: str, fields: list[Field], hint: str, prefill: dict[str
         f'<input id="{f.name}" name="{f.name}" type="{"password" if f.secret else "text"}" required'
         f'{"" if f.secret else " value=" + chr(34) + html.escape(prefill.get(f.name, "")) + chr(34)}>'
         for f in fields)
+    if credstore.available():
+        inputs += ('<label class="remember"><input type="checkbox" name="_remember" value="1" checked> '
+                   'Remember on this computer (Windows Credential Manager, only your Windows account can read it)</label>')
     page = _PAGE.format(title=html.escape(title), hint=html.escape(hint), inputs=inputs).encode()
 
     class H(BaseHTTPRequestHandler):
@@ -230,6 +255,8 @@ def ask_in_browser(title: str, fields: list[Field], hint: str, prefill: dict[str
                 self._send(200, _DONE.format(msg="Skipped. The system will be reported as not checked.").encode())
             else:
                 box["creds"] = {f.name: form.get(f.name, "") for f in fields}
+                if form.get("_remember") == "1":
+                    box["creds"]["_remember"] = "1"
                 self._send(200, _DONE.format(msg="Received. Nomad is verifying the login.").encode())
             done.set()
 

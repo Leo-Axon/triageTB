@@ -427,10 +427,28 @@ function openSettings() {
   $("#checks").replaceChildren(...Object.entries(st.checks).map(([k, v]) => el("li", v ? "yes" : "no", names[k] || k)));
   $("#mcp-path").textContent = `MCP config: ${s.mcp_config}`;
   renderNoAccount(s.no_account || []);
+  renderSaved(s.saved_logins || []);
   $("#settings").showModal();
 }
 
 const SYSTEM_NAMES = { ccs_db: "CCS DB", sbc: "AudioCodes SBC", homer: "Homer", voipmonitor: "VoIPMonitor" };
+
+function renderSaved(rows) {
+  platform.settings.saved_logins = rows;
+  $("#saved-empty").classList.toggle("hidden", rows.length > 0);
+  $("#saved-logins").replaceChildren(...rows.map((r) => {
+    const where = r.scope === "*" ? "" : ` (${r.scope})`;
+    const li = el("li", "yes", `${SYSTEM_NAMES[r.system] || r.system}${where}: stored in Windows Credential Manager. `);
+    const b = el("button", "ghost small", "Forget");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      const res = await api(`/api/nomad/saved-logins/${encodeURIComponent(r.system)}/${encodeURIComponent(r.scope)}`, { method: "DELETE" });
+      renderSaved(res.saved_logins);
+    });
+    li.appendChild(b);
+    return li;
+  }));
+}
 
 function renderNoAccount(systems) {
   platform.settings.no_account = systems;

@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from nomad_mcp import credstore
 from nomad_mcp.login import no_account_systems, set_no_account
 from nomad_portal.audit import Audit
 
@@ -150,7 +151,8 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
                 m["status"], m["url"] = await dialplan_status(), dialplan_url
         return {"name": "UC Intelligence Platform", "modules": mods,
                 "settings": {"runner": state["runner"], "model": cfg.model, "mcp_config": str(cfg.mcp_config),
-                             "no_account": no_account_systems()}}
+                             "no_account": no_account_systems(), "saved_logins": credstore.saved(),
+                             "can_remember": credstore.available()}}
 
     @app.post("/api/settings")
     async def settings(body: SettingsBody) -> dict[str, Any]:
@@ -168,6 +170,14 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         left = set_no_account(system, False)
         audit.log("no_account_cleared", system=system)
         return {"no_account": left}
+
+    @app.delete("/api/nomad/saved-logins/{system}/{scope}")
+    async def forget_login(system: str, scope: str) -> dict[str, Any]:
+        if {"system": system, "scope": scope} not in credstore.saved():
+            raise HTTPException(404, "No remembered login for that system.")
+        credstore.forget(system, scope)
+        audit.log("saved_login_forgotten", system=system, scope=scope)
+        return {"saved_logins": credstore.saved()}
 
     def start_run(key: str, ticket_text: str, extra_tools: list[str] | None = None,
                   retry_of: str | None = None) -> dict[str, Any]:

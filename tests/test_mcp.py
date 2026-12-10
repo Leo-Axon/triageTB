@@ -43,6 +43,12 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("NOMAD_CASES_DIR", str(tmp_path / "cases"))
     monkeypatch.setenv("NOMAD_NO_ACCOUNT_FILE", str(tmp_path / "no_account.json"))
     monkeypatch.setenv("NOMAD_SBC_CERT_DIR", str(tmp_path / "sbc_certs"))
+    from nomad_mcp import credstore
+    fake_store: dict = {}
+    monkeypatch.setattr(credstore, "load", lambda sy, sc: fake_store.get((sy, sc)))
+    monkeypatch.setattr(credstore, "store", lambda sy, sc, c: fake_store.__setitem__((sy, sc), dict(c)) or True)
+    monkeypatch.setattr(credstore, "forget", lambda sy, sc=None: fake_store.pop((sy, sc), None) and 1 or 0)
+    monkeypatch.setattr(credstore, "STORE_FOR_TESTS", fake_store, raising=False)
     from nomad_mcp.systems import sbc as _sbc
     monkeypatch.setattr(_sbc, "_fetch_cert", lambda fqdn: (TEST_PEM, "AB:CD"))
     monkeypatch.setattr(_sbc, "_tls", lambda pem: True)
@@ -62,7 +68,8 @@ def popup_answers(monkeypatch, *answers):
 
     def fake(title, fields, hint, prefill):
         calls.append({"title": title, "prefill": prefill})
-        return answers[min(len(calls) - 1, len(answers) - 1)]
+        a = answers[min(len(calls) - 1, len(answers) - 1)]
+        return dict(a) if isinstance(a, dict) else a
     monkeypatch.setattr(login, "ask_in_browser", fake)
     return calls
 
@@ -242,6 +249,48 @@ async def test_ccs_did_normalized_match_and_dialplan(monkeypatch):
     assert r["status"] == "ok" and r["data"]["match"] == "normalized"
     assert r["data"]["dialplan"]["vs_routing"] == "aligned"
     assert all("%s" in s or s.startswith("SELECT 1") for s in seen)  # '?' placeholders converted
+
+
+async def test_remembered_login_skips_popup_and_bad_one_is_forgotten(monkeypatch):
+    from nomad_mcp import credstore
+    calls = popup_answers(monkeypatch, {"username": "ac", "password": PASSWORD, "_remember": "1"})
+    seen = []
+
+    def h(req):
+        seen.append(req.headers.get("authorization"))
+        return httpx.Response(200, json={}) if req.url.path == "/api/v1/status" else httpx.Response(403)
+    mock_http(monkeypatch, sbc, h)
+    await call("sbc_download_ini", sbc_host="gov-east-sbc-01", case_key="REP-1")
+    assert len(calls) == 1 and credstore.STORE_FOR_TESTS[("sbc", "gov-east-sbc-01")] == {"username": "ac", "password": PASSWORD}
+    login.VAULT.__init__()  # next run: no pop-up
+    await call("sbc_download_ini", sbc_host="gov-east-sbc-01", case_key="REP-1")
+    assert len(calls) == 1
+    credstore.STORE_FOR_TESTS[("sbc", "gov-east-sbc-01")] = {"username": "ac", "password": "old"}
+    login.VAULT.__init__()
+
+    def h2(req):
+        ok = req.headers.get("authorization") in (None, sbc._basic({"username": "ac", "password": PASSWORD}))
+        return httpx.Response(200 if ok else 401, json={}) if req.url.path == "/api/v1/status" else httpx.Response(403)
+    mock_http(monkeypatch, sbc, h2)
+    await call("sbc_download_ini", sbc_host="gov-east-sbc-01", case_key="REP-1")
+    assert len(calls) == 2 and credstore.STORE_FOR_TESTS[("sbc", "gov-east-sbc-01")]["password"] == PASSWORD
+
+
+def test_credstore_roundtrip_in_windows_credential_manager(tmp_path, monkeypatch):
+    import importlib, sys
+    import nomad_mcp.credstore as real
+    real = importlib.reload(real)
+    if not real.available():
+        return
+    monkeypatch.setenv("NOMAD_SAVED_LOGINS_FILE", str(tmp_path / "saved.json"))
+    try:
+        assert real.store("pytest-nomad", "x", {"username": "u", "password": PASSWORD})
+        assert real.load("pytest-nomad", "x") == {"username": "u", "password": PASSWORD}
+        assert real.saved() == [{"system": "pytest-nomad", "scope": "x"}]
+        assert PASSWORD not in (tmp_path / "saved.json").read_text()
+    finally:
+        real.forget("pytest-nomad", "x")
+    assert real.load("pytest-nomad", "x") is None and real.saved() == []
 
 
 async def test_no_account_stops_asking(monkeypatch):
