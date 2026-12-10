@@ -244,6 +244,17 @@ async def test_ccs_sql_guard_blocks_writes():
 
 # ---------------- SBC ----------------
 
+async def test_sbc_unreachable_is_network_error_without_popup(monkeypatch):
+    from nomad_mcp import login
+    asked = []
+    monkeypatch.setattr(login, "ask_in_browser", lambda *a, **k: asked.append(1))
+
+    def h(req):
+        raise httpx.ConnectError("no route", request=req)
+    mock_http(monkeypatch, sbc, h)
+    r = await call("sbc_download_ini", sbc_host="gov-east-sbc-01", case_key="REP-1")
+    assert r["status"] == "error" and "not a login problem" in r["summary"] and not asked
+
 async def test_sbc_403_is_not_checked(monkeypatch):
     popup_answers(monkeypatch, {"username": "ac", "password": PASSWORD})
 

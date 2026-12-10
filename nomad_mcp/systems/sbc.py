@@ -47,8 +47,8 @@ async def _auth(host: inventory.Host) -> str:
 
     if not VAULT.get(SYSTEM, host.id):
         # Reachability first, so an unreachable box never shows a login pop-up (raises ConnectError/Timeout).
-        async with httpx.AsyncClient(timeout=10.0, verify=ca_bundle()) as c:
-            await c.get(f"https://{host.fqdn}/api/v1/status")
+        async with _client() as c:
+            await c.get(f"https://{host.fqdn}/api/v1/status", timeout=10.0)
     e = await VAULT.ensure(SYSTEM, host.id, f"AudioCodes SBC {host.id}", FIELDS,
                            "Local Users REST account on this SBC. INI download needs Security Administrator. Memory only.", verify)
     return str(e.session["basic"])
