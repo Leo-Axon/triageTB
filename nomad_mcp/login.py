@@ -8,9 +8,9 @@
 from __future__ import annotations
 
 import asyncio
-
-import httpx
 import html
+import json
+import os
 import secrets
 import sys
 import threading
@@ -18,12 +18,41 @@ import time
 import webbrowser
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Awaitable, Callable
 from urllib.parse import parse_qs
+
+import httpx
 
 POPUP_TIMEOUT_S = 180
 SESSION_TTL_S = 8 * 3600
 MAX_POPUPS_PER_10_MIN = 4
+NO_ACCOUNT = {"_no_account": "1"}   # pop-up answer: the user has no account for this system
+
+
+def no_account_file() -> Path:
+    from .common import ROOT
+    return Path(os.environ.get("NOMAD_NO_ACCOUNT_FILE") or ROOT / "data" / "nomad_no_account.json")
+
+
+def no_account_systems() -> list[str]:
+    """Systems the user marked "I don't have an account" (persisted, no secrets). Cleared from the dashboard."""
+    try:
+        data = json.loads(no_account_file().read_text(encoding="utf-8"))
+        return sorted({str(x) for x in data.get("systems", [])})
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def set_no_account(system: str, on: bool) -> list[str]:
+    cur = set(no_account_systems())
+    cur = cur | {system} if on else cur - {system}
+    f = no_account_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"systems": sorted(cur)}, indent=1), encoding="utf-8")
+    os.replace(tmp, f)
+    return sorted(cur)
 
 
 @dataclass(frozen=True)
@@ -96,11 +125,17 @@ class Vault:
             e = self.get(system, scope)
             if e:
                 return e
+            if system in no_account_systems():
+                raise NotChecked(f"{title}: no account for this system yet (marked by the user). "
+                                 "Not checked; re-enable it in the dashboard Settings once an account exists.")
             if (system, scope) in self.skipped:
                 raise NotChecked(f"{title}: skipped by the user earlier in this session (call nomad_login to retry).")
             if not self._rate_ok(system):
                 raise NotChecked(f"{title}: too many login pop-ups in 10 minutes; wait and call nomad_login.")
             creds = await asyncio.to_thread(ask_in_browser, title, fields, hint, prefill or {})
+            if creds == NO_ACCOUNT:
+                set_no_account(system, True)
+                raise NotChecked(f"{title}: the user has no account for this system. Not checked.")
             if creds is None:
                 self.skipped.add((system, scope))
                 raise NotChecked(f"{title}: the user skipped the login or it timed out.")
@@ -133,11 +168,13 @@ h1{{font-size:18px;margin:0 0 4px}} p{{color:var(--mut);margin:0 0 16px;font-siz
 label{{display:block;font-size:13px;margin:12px 0 4px}}
 input{{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:transparent;color:inherit;font:inherit}}
 .row{{display:flex;gap:8px;margin-top:20px}} button{{flex:1;padding:10px;border-radius:8px;border:1px solid var(--bd);font:inherit;cursor:pointer;background:transparent;color:inherit}}
+button.none{{width:100%;margin-top:8px;border:0;color:var(--mut);text-decoration:underline;padding:6px}}
 button.go{{background:var(--acc);border-color:var(--acc);color:#fff}}
 </style></head><body><form method="post" autocomplete="off">
 <h1>{title}</h1><p>{hint}</p>{inputs}
 <div class="row"><button class="go" name="_action" value="login">Log in</button>
 <button name="_action" value="skip" formnovalidate>Skip (mark not checked)</button></div>
+<button class="none" name="_action" value="noaccount" formnovalidate>I don't have an account (stop asking)</button>
 </form></body></html>"""
 
 _DONE = """<!doctype html><html><head><meta charset="utf-8"><title>Nomad</title></head>
@@ -185,7 +222,10 @@ def ask_in_browser(title: str, fields: list[Field], hint: str, prefill: dict[str
                 return self._send(403, b"forbidden")
             n = min(int(self.headers.get("Content-Length") or 0), 16_384)
             form = {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode("utf-8", "replace")).items()}
-            if form.get("_action") == "skip":
+            if form.get("_action") == "noaccount":
+                box["creds"] = dict(NO_ACCOUNT)
+                self._send(200, _DONE.format(msg="Noted. Nomad will not ask for this system again until you re-enable it in Settings.").encode())
+            elif form.get("_action") == "skip":
                 box["creds"] = None
                 self._send(200, _DONE.format(msg="Skipped. The system will be reported as not checked.").encode())
             else:

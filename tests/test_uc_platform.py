@@ -241,3 +241,14 @@ def test_access_issues_and_retry(client, tmp_path, monkeypatch):
     second = wait(c, r.json()["id"])
     assert second["retry_of"] == first["id"] and second["extra_tools"] == [denied_tool]
     assert seen[-1][seen[-1].index("--allowedTools") + 1] == f"mcp__nomad,{denied_tool}"
+
+
+def test_no_account_list_and_ask_again(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("NOMAD_NO_ACCOUNT_FILE", str(tmp_path / "na.json"))
+    from nomad_mcp import login
+    login.set_no_account("ccs_db", True)
+    c, _ = client
+    h = {"x-requested-with": "uc"}
+    assert c.get("/api/platform").json()["settings"]["no_account"] == ["ccs_db"]
+    assert c.delete("/api/nomad/no-account/sbc", headers=h).status_code == 404
+    assert c.delete("/api/nomad/no-account/ccs_db", headers=h).json() == {"no_account": []}

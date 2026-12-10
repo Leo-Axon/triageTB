@@ -38,6 +38,7 @@ def env(tmp_path, monkeypatch):
         {"id": "ccs-06b", "eksCluster": "ccs-06b-prod-us-gov-east-1", "region": "us-gov-east-1", "profile": "test-profile"}]}))
     monkeypatch.setenv("NOMAD_INVENTORY_DIR", str(inv))
     monkeypatch.setenv("NOMAD_CASES_DIR", str(tmp_path / "cases"))
+    monkeypatch.setenv("NOMAD_NO_ACCOUNT_FILE", str(tmp_path / "no_account.json"))
     (tmp_path / "cases").mkdir()
     inventory.hosts.cache_clear()
     login.VAULT.__init__()
@@ -234,6 +235,17 @@ async def test_ccs_did_normalized_match_and_dialplan(monkeypatch):
     assert r["status"] == "ok" and r["data"]["match"] == "normalized"
     assert r["data"]["dialplan"]["vs_routing"] == "aligned"
     assert all("%s" in s or s.startswith("SELECT 1") for s in seen)  # '?' placeholders converted
+
+
+async def test_no_account_stops_asking(monkeypatch):
+    calls = popup_answers(monkeypatch, login.NO_ACCOUNT)
+    r = await call("ccs_db_lookup_cnc", cluster="ccs-05", cnc_uuid="2ea2b4ba-f2ba-474a-9cbf-9342c1162626", case_key="REP-1")
+    assert r["status"] == "not_checked" and "no account" in r["summary"]
+    login.VAULT.__init__()  # a new run (new MCP process) must still not ask
+    r = await call("ccs_db_lookup_cnc", cluster="ccs-05", cnc_uuid="2ea2b4ba-f2ba-474a-9cbf-9342c1162626", case_key="REP-1")
+    assert r["status"] == "not_checked" and len(calls) == 1 and login.no_account_systems() == ["ccs_db"]
+    login.set_no_account("ccs_db", False)
+    assert login.no_account_systems() == []
 
 
 async def test_ccs_sql_guard_blocks_writes():

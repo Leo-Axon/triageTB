@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from nomad_mcp.login import no_account_systems, set_no_account
 from nomad_portal.audit import Audit
 
 from . import modules
@@ -148,7 +149,8 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
             elif m["id"] == "dialplan":
                 m["status"], m["url"] = await dialplan_status(), dialplan_url
         return {"name": "UC Intelligence Platform", "modules": mods,
-                "settings": {"runner": state["runner"], "model": cfg.model, "mcp_config": str(cfg.mcp_config)}}
+                "settings": {"runner": state["runner"], "model": cfg.model, "mcp_config": str(cfg.mcp_config),
+                             "no_account": no_account_systems()}}
 
     @app.post("/api/settings")
     async def settings(body: SettingsBody) -> dict[str, Any]:
@@ -158,6 +160,14 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
             cfg.model = body.model
         audit.log("settings", runner=state["runner"], model=cfg.model)
         return {"runner": state["runner"], "model": cfg.model}
+
+    @app.delete("/api/nomad/no-account/{system}")
+    async def ask_again(system: str) -> dict[str, Any]:
+        if system not in no_account_systems():
+            raise HTTPException(404, "That system is not marked as having no account.")
+        left = set_no_account(system, False)
+        audit.log("no_account_cleared", system=system)
+        return {"no_account": left}
 
     def start_run(key: str, ticket_text: str, extra_tools: list[str] | None = None,
                   retry_of: str | None = None) -> dict[str, Any]:

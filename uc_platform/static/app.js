@@ -426,7 +426,26 @@ function openSettings() {
   const names = { claude_cli: "Claude Code CLI on PATH", mcp_config: "nomad MCP config (.mcp.json)", inventory: "Host inventory (config/inventory)" };
   $("#checks").replaceChildren(...Object.entries(st.checks).map(([k, v]) => el("li", v ? "yes" : "no", names[k] || k)));
   $("#mcp-path").textContent = `MCP config: ${s.mcp_config}`;
+  renderNoAccount(s.no_account || []);
   $("#settings").showModal();
+}
+
+const SYSTEM_NAMES = { ccs_db: "CCS DB", sbc: "AudioCodes SBC", homer: "Homer", voipmonitor: "VoIPMonitor" };
+
+function renderNoAccount(systems) {
+  platform.settings.no_account = systems;
+  $("#no-account-empty").classList.toggle("hidden", systems.length > 0);
+  $("#no-account").replaceChildren(...systems.map((sys) => {
+    const li = el("li", "no", `${SYSTEM_NAMES[sys] || sys}: skipped in every run (not checked). `);
+    const b = el("button", "ghost small", "Ask again");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      const r = await api(`/api/nomad/no-account/${encodeURIComponent(sys)}`, { method: "DELETE" });
+      renderNoAccount(r.no_account);
+    });
+    li.appendChild(b);
+    return li;
+  }));
 }
 
 async function saveSettings(ev) {
