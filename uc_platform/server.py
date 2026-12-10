@@ -163,6 +163,12 @@ def create_app(data_dir: Path | None = None, cfg: runner.RunnerConfig | None = N
         audit.log("settings", runner=state["runner"], model=cfg.model)
         return {"runner": state["runner"], "model": cfg.model}
 
+    @app.post("/api/nomad/no-account/{system}")
+    async def mark_no_account(system: Literal["ccs_db", "sbc", "homer", "voipmonitor"]) -> dict[str, Any]:
+        left = set_no_account(system, True)
+        audit.log("no_account_set", system=system)
+        return {"no_account": left}
+
     @app.delete("/api/nomad/no-account/{system}")
     async def ask_again(system: str) -> dict[str, Any]:
         if system not in no_account_systems():

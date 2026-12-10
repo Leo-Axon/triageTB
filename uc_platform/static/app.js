@@ -350,7 +350,7 @@ function accessItem(issue, needsTicket) {
   const li = el("li");
   const title = el("div", "a-title");
   title.appendChild(el("span", `pill ${issue.kind === "tool_denied" ? "denied" : "auth_expired"}`,
-    { tool_denied: "denied", jira_signin: "sign in", system_login: "login", mcp_offline: "offline" }[issue.kind] || issue.kind));
+    { tool_denied: "denied", jira_signin: "sign in", system_login: "login", aws_login: "AWS SSO", mcp_offline: "offline" }[issue.kind] || issue.kind));
   title.appendChild(el("span", "", issue.label));
   li.appendChild(title);
   li.appendChild(el("p", "a-detail", issue.detail));
@@ -373,8 +373,25 @@ function accessItem(issue, needsTicket) {
     a.rel = "noopener";
     action.append(a, el("span", "", " and connect Jira, or run "), el("code", "", "claude"),
       el("span", "", " in a terminal, type "), el("code", "", "/mcp"), el("span", "", " and sign Jira in. Then retry."));
+  } else if (issue.kind === "aws_login") {
+    const cmd = `saml2aws login -a ${issue.aws_profile || "carbyne-gov"}`;
+    const code = el("code", "", cmd);
+    const copy = el("button", "ghost small", "Copy");
+    copy.type = "button";
+    copy.addEventListener("click", async () => { await navigator.clipboard.writeText(cmd); copy.textContent = "Copied"; });
+    action.append(el("span", "", "AWS uses your SSO. Run this in a terminal and finish the sign-in and MFA, then retry: "), code, copy);
   } else if (issue.kind === "system_login") {
-    action.textContent = "Retry asks for this login again: a sign-in page opens in your browser. Sign in there (VPN on).";
+    action.append(el("span", "", "Retry opens the login pop-up again (VPN on). Tick \"Remember\" so it is not asked again. "));
+    if (issue.system && issue.system !== "cloudwatch") {
+      const none = el("button", "ghost small", "I don't have an account");
+      none.type = "button";
+      none.addEventListener("click", async () => {
+        await api(`/api/nomad/no-account/${encodeURIComponent(issue.system)}`, { method: "POST" });
+        none.disabled = true;
+        none.textContent = "Will be skipped (Settings → Ask again)";
+      });
+      action.appendChild(none);
+    }
   } else if (issue.kind === "mcp_offline") {
     action.textContent = "Check Settings → Readiness, then retry.";
   }

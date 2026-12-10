@@ -252,3 +252,11 @@ def test_no_account_list_and_ask_again(client, tmp_path, monkeypatch):
     assert c.get("/api/platform").json()["settings"]["no_account"] == ["ccs_db"]
     assert c.delete("/api/nomad/no-account/sbc", headers=h).status_code == 404
     assert c.delete("/api/nomad/no-account/ccs_db", headers=h).json() == {"no_account": []}
+
+
+def test_access_issue_kinds_for_aws_and_systems():
+    from uc_platform.modules.nomad.agent import aws_profile, system_of
+    assert system_of("mcp__nomad__cloudwatch_lookup") == "cloudwatch"
+    assert system_of("mcp__nomad__ccs_db_lookup_cnc") == "ccs_db"
+    assert system_of("mcp__nomad__sbc_download_ini") == "sbc"
+    assert aws_profile("AWS session expired for carbyne-gov.") == "carbyne-gov"

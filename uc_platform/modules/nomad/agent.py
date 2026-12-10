@@ -52,6 +52,17 @@ LABELS = {
 }
 
 
+def system_of(tool: str) -> str | None:
+    """nomad MCP tool name -> login system (homer, voipmonitor, ccs_db, sbc, cloudwatch)."""
+    short = tool.removeprefix("mcp__nomad__")
+    return next((sy for sy in ("ccs_db", "homer", "voipmonitor", "sbc", "cloudwatch") if short.startswith(sy)), None)
+
+
+def aws_profile(summary: str) -> str | None:
+    m = re.search(r"profile '?([A-Za-z0-9_.-]+)'?|expired for ([A-Za-z0-9_.-]+)", summary or "")
+    return (m.group(1) or m.group(2)).rstrip(".") if m else None
+
+
 def phase_of(tool: str) -> str | None:
     if tool.startswith(NOMAD_PREFIX):
         short = tool[len(NOMAD_PREFIX):]
@@ -162,7 +173,9 @@ class Run(BaseModel):
             elif c.status == "auth_expired" or (c.status == "not_checked"
                                                 and re.search(r"log ?in|sign|auth|skip", c.summary, re.I)):
                 seen.add(c.tool)
-                out.append({"kind": "system_login", "tool": c.tool, "label": c.label,
+                system = system_of(c.tool)
+                out.append({"kind": "aws_login" if system == "cloudwatch" else "system_login", "tool": c.tool,
+                            "label": c.label, "system": system, "aws_profile": aws_profile(c.summary),
                             "detail": c.summary or "The login expired or was skipped."})
         return out
 
