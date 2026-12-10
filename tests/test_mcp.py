@@ -13,7 +13,10 @@ from nomad_mcp import inventory, login
 from nomad_mcp.common import resolve_case_file
 from nomad_mcp.systems import audio, ccs_db, cloudwatch, homer, sbc, voipmonitor
 
+REAL_TLS = sbc._tls
+
 PASSWORD = "S3cret-Pa55-xyz"
+TEST_PEM = "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n"
 
 
 @pytest.fixture(autouse=True)
@@ -39,6 +42,10 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("NOMAD_INVENTORY_DIR", str(inv))
     monkeypatch.setenv("NOMAD_CASES_DIR", str(tmp_path / "cases"))
     monkeypatch.setenv("NOMAD_NO_ACCOUNT_FILE", str(tmp_path / "no_account.json"))
+    monkeypatch.setenv("NOMAD_SBC_CERT_DIR", str(tmp_path / "sbc_certs"))
+    from nomad_mcp.systems import sbc as _sbc
+    monkeypatch.setattr(_sbc, "_fetch_cert", lambda fqdn: (TEST_PEM, "AB:CD"))
+    monkeypatch.setattr(_sbc, "_tls", lambda pem: True)
     (tmp_path / "cases").mkdir()
     inventory.hosts.cache_clear()
     login.VAULT.__init__()
@@ -61,7 +68,7 @@ def popup_answers(monkeypatch, *answers):
 
 
 def mock_http(monkeypatch, module, handler):
-    def client():
+    def client(*_a, **_k):
         return httpx.AsyncClient(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(module, "_client", client)
 
@@ -255,6 +262,37 @@ async def test_ccs_sql_guard_blocks_writes():
 
 
 # ---------------- SBC ----------------
+
+async def test_sbc_pins_certificate_after_login(monkeypatch, env):
+    calls = popup_answers(monkeypatch, {"username": "ac", "password": PASSWORD})
+    seen = {}
+    monkeypatch.setattr(login, "ask_in_browser", lambda t, f, hint, p: (seen.setdefault("hint", hint), calls.append(1))
+                        and {"username": "ac", "password": PASSWORD})
+
+    def h(req):
+        return httpx.Response(200, json={}) if req.url.path == "/api/v1/status" else httpx.Response(403)
+    mock_http(monkeypatch, sbc, h)
+    await call("sbc_download_ini", sbc_host="gov-east-sbc-01", case_key="REP-1")
+    assert "AB:CD" in seen["hint"]
+    assert (env / "sbc_certs" / "gov-east-sbc-01.pem").read_text() == TEST_PEM
+
+
+def test_sbc_tls_trusts_only_the_pin(monkeypatch):
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "ACL_1")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
+    pem = cert.public_bytes(serialization.Encoding.PEM).decode()
+    monkeypatch.delenv("NOMAD_CA_BUNDLE", raising=False)
+    ctx = REAL_TLS(pem)
+    assert ctx.verify_mode.name == "CERT_REQUIRED" and not ctx.check_hostname and ctx.cert_store_stats()["x509"] == 1
+    assert REAL_TLS(None) is True
+
 
 async def test_sbc_unreachable_is_network_error_without_popup(monkeypatch):
     from nomad_mcp import login
